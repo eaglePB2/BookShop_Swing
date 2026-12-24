@@ -19,6 +19,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -128,14 +129,66 @@ class CsvFileTest {
         assertTrue(e.getMessage().startsWith("The file could not be saved: "));
     }
 
+    private static final String DENIED = "The file could not be replaced. It may be open in another program "
+            + "(such as Excel), marked read-only, or in a folder you are not allowed to write to.";
+
     @Test
-    void lockedFilesGetTheExcelMessage() {
+    void sharingViolationGetsTheExcelMessageAndAccessDeniedTheHonestOne() {
         String excel = "The file is open in another program, probably Excel. Close it and try again.";
-        assertEquals(excel, CsvFile.explain(new AccessDeniedException("x")).getMessage());
         assertEquals(excel, CsvFile.explain(new FileSystemException("x", null,
                 "The process cannot access the file because it is being used by another process")).getMessage());
         assertEquals(excel, CsvFile.explain(new FileSystemException("x", null, "Sharing violation")).getMessage());
+        assertEquals(DENIED, CsvFile.explain(new AccessDeniedException("x")).getMessage());
         assertEquals("The file could not be saved: disk full", CsvFile.explain(new IOException("disk full")).getMessage());
+    }
+
+    /** On Windows a file held open and a read-only file both give AccessDeniedException (probed), so one message. */
+    @Test
+    void aFileOpenInAnotherProgramIsLeftWholeWithTheHonestMessage() throws Exception {
+        Assumptions.assumeTrue(HeldFile.available(), "needs Windows with PowerShell");
+        Path file = dir.resolve("locked.csv");
+        Files.writeString(file, "old");
+        try (HeldFile held = HeldFile.hold(file, dir.resolve("ready.marker"))) {
+            CsvWriteException e = assertThrows(CsvWriteException.class,
+                    () -> CsvFile.write(file, List.of("A"), List.of(List.of("new"))));
+            assertEquals(DENIED, e.getMessage());
+        }
+        assertEquals("old", Files.readString(file));
+        try (Stream<Path> files = Files.list(dir)) {
+            assertEquals(List.of(), files.filter(p -> p.toString().endsWith(".tmp")).toList());
+        }
+    }
+
+    @Test
+    void aReadOnlyFileIsLeftWholeWithTheHonestMessage() throws Exception {
+        Assumptions.assumeTrue(System.getProperty("os.name").contains("Windows"), "DOS attribute");
+        Path file = dir.resolve("ro.csv");
+        Files.writeString(file, "old");
+        Files.setAttribute(file, "dos:readonly", true);
+        try {
+            CsvWriteException e = assertThrows(CsvWriteException.class,
+                    () -> CsvFile.write(file, List.of("A"), List.of(List.of("new"))));
+            assertEquals(DENIED, e.getMessage());
+            assertEquals("old", Files.readString(file));
+        } finally {
+            Files.setAttribute(file, "dos:readonly", false);
+        }
+    }
+
+    @Test
+    void withoutPermissionToReplaceAFileThatAppearedIsNeverReplaced() throws IOException {
+        Path file = dir.resolve("out.csv");
+        Files.writeString(file, "someone else");
+        CsvWriteException e = assertThrows(CsvWriteException.class,
+                () -> CsvFile.write(file, List.of("A"), List.of(List.of("new")), false));
+        assertEquals("A file with that name appeared in the meantime, so nothing was replaced. "
+                + "Export again to choose what to do.", e.getMessage());
+        assertEquals("someone else", Files.readString(file));
+        try (Stream<Path> files = Files.list(dir)) {
+            assertEquals(List.of(file), files.toList());
+        }
+        assertEquals(1, CsvFile.write(dir.resolve("fresh.csv"), List.of("A"), List.of(List.of("new")), false));
+        assertEquals("A\r\nnew\r\n", text(dir.resolve("fresh.csv")));
     }
 
     @Test

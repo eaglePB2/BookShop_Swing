@@ -10,6 +10,7 @@ import bookshop.export.CsvWriteException;
 import bookshop.model.SaleLineInput;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import bookshop.export.HeldFile;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -23,6 +24,7 @@ import java.util.stream.Stream;
 import javax.swing.JLabel;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -35,9 +37,16 @@ class ReportsPanelTest {
         private final CountDownLatch started = new CountDownLatch(1);
         private final Semaphore finished = new Semaphore(0);
         private volatile int holdLimit = -1;
+        private final java.util.concurrent.atomic.AtomicInteger reloads = new java.util.concurrent.atomic.AtomicInteger();
 
         Gated(SalesFixture f) {
             super(new ReportStore(f.database), f.books, f.customers);
+        }
+
+        @Override
+        public void reload() {
+            reloads.incrementAndGet();
+            super.reload();
         }
 
         @Override
@@ -191,7 +200,7 @@ class ReportsPanelTest {
         assertTrue(gated.started.await(5, TimeUnit.SECONDS));
         assertFalse(Swing.enabled(gated, "find"));
         assertFalse(Swing.enabled(gated, "exportBooks"));
-        assertFalse(Swing.onEdt(() -> Swing.find(gated, "limit", JTextField.class).isEnabled()));
+        assertTrue(Swing.onEdt(() -> Swing.find(gated, "limit", JTextField.class).isEnabled()));
         Swing.type(gated, "limit", "9");
         Swing.onEdt(gated::reload);
         assertTrue(gated.finished.tryAcquire(5, TimeUnit.SECONDS));
@@ -243,7 +252,7 @@ class ReportsPanelTest {
         Swing.type(panel, "to", today());
         Swing.click(panel, "exportSales");
         assertEquals("sales-2026-01-01-to-" + LocalDate.now() + ".csv", suggestions.get(1));
-        assertTrue(prompts.infos.get(2).startsWith("Saved 1 rows to "));
+        assertTrue(prompts.infos.get(2).startsWith("Saved 1 row to "), prompts.infos.get(2));
     }
 
     @Test
@@ -324,5 +333,91 @@ class ReportsPanelTest {
         assertTrue(Files.exists(dir.resolve("report.csv")));
         assertFalse(Files.exists(dir.resolve("report")));
         assertTrue(prompts.infos.get(0).endsWith("report.csv."));
+    }
+
+    @Test
+    void enterWhileBusyStartsNothingAndTheBoxesStayEnabled() throws Exception {
+        Gated gated = Swing.onEdt(() -> new Gated(f));
+        use(gated);
+        gated.holdLimit = 5;
+        Swing.onEdt(gated::reload);
+        assertTrue(gated.started.await(5, TimeUnit.SECONDS));
+        for (String name : List.of("from", "to", "limit")) {
+            Swing.onEdt(() -> Swing.find(gated, name, JTextField.class).postActionEvent());
+            assertTrue(Swing.onEdt(() -> Swing.find(gated, name, JTextField.class).isEnabled()), name);
+        }
+        assertEquals(1, gated.reloads.get());
+        Swing.type(gated, "to", "not a date");
+        Swing.onEdt(() -> Swing.find(gated, "to", JTextField.class).postActionEvent());
+        assertTrue(prompts.problems.isEmpty());
+        assertFalse(Swing.enabled(gated, "find"));
+        gated.gate.countDown();
+        assertTrue(gated.finished.tryAcquire(5, TimeUnit.SECONDS));
+        assertEquals(1, gated.reloads.get());
+    }
+
+    @Test
+    void thePanelStaysBusyFromTheClickToTheMessage() throws Exception {
+        Path target = dir.resolve("old.csv");
+        Files.writeString(target, "old");
+        List<Boolean> idleAt = new ArrayList<>();
+        Runnable look = () -> idleAt.add(anyEnabled());
+        prompts.onQuestion = look;
+        panel.files = (parent, name) -> {
+            look.run();
+            return Optional.of(target);
+        };
+        Swing.click(panel, "exportBooks");
+        assertEquals(List.of(false, false), idleAt);
+        assertEquals(1, prompts.infos.size());
+        assertTrue(Swing.onEdt(() -> anyEnabled()));
+    }
+
+    private boolean anyEnabled() {
+        return Stream.of("find", "exportBooks", "exportCustomers", "exportSales")
+                .anyMatch(n -> CatalogPanel.byName(panel, n) instanceof javax.swing.AbstractButton b && b.isEnabled());
+    }
+
+    @Test
+    void aNameWindowsCannotHoldIsExplainedAndTheNextExportWorks() throws Exception {
+        panel.files = (parent, name) -> {
+            throw new java.nio.file.InvalidPathException("a\"b", "Illegal char");
+        };
+        Swing.click(panel, "exportBooks");
+        assertEquals(List.of("That file name is not allowed. Choose another name."), prompts.problems);
+        assertTrue(prompts.errors.isEmpty());
+        assertTrue(prompts.infos.isEmpty());
+        try (Stream<Path> files = Files.list(dir)) {
+            assertEquals(0, files.count());
+        }
+        assertTrue(Swing.enabled(panel, "exportBooks") && Swing.enabled(panel, "find"));
+        chosen = Optional.of(dir.resolve("ok.csv"));
+        use(panel);
+        Swing.click(panel, "exportBooks");
+        assertTrue(Files.exists(dir.resolve("ok.csv")));
+        assertEquals(1, prompts.infos.size());
+    }
+
+    @Test
+    void aLockedFileKeepsItsContentAndTheUserIsToldPlainly() throws Exception {
+        Assumptions.assumeTrue(HeldFile.available(), "needs Windows with PowerShell");
+        Path target = dir.resolve("locked.csv");
+        byte[] old = "old content".getBytes(StandardCharsets.UTF_8);
+        Files.write(target, old);
+        chosen = Optional.of(target);
+        try (HeldFile held = HeldFile.hold(target, dir.resolve("ready.marker"))) {
+            Swing.click(panel, "exportBooks");
+        }
+        assertEquals(List.of("locked.csv already exists. Replace it?"), prompts.questions);
+        assertArrayEquals(old, Files.readAllBytes(target));
+        try (Stream<Path> files = Files.list(dir)) {
+            assertEquals(List.of(), files.filter(p -> p.getFileName().toString().endsWith(".tmp")).toList());
+        }
+        assertEquals(1, prompts.errors.size());
+        assertTrue(prompts.errors.get(0) instanceof CsvWriteException);
+        assertTrue(prompts.errors.get(0).getMessage().startsWith("The file could not be replaced. It may be open in another"),
+                prompts.errors.get(0).getMessage());
+        assertTrue(prompts.infos.isEmpty());
+        assertTrue(Swing.enabled(panel, "exportBooks") && Swing.enabled(panel, "find"));
     }
 }

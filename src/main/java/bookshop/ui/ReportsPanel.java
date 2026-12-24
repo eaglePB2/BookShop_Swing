@@ -14,11 +14,13 @@ import java.awt.Component;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
@@ -191,8 +193,11 @@ class ReportsPanel extends JPanel implements Reloadable {
         return new Query(span(), ReportStore.parseLimit(limit.getText()));
     }
 
-    /** Show or Enter: explain what is wrong with the typed text, otherwise reload. */
+    /** Show or Enter: nothing while busy; otherwise explain what is wrong with the typed text, otherwise reload. */
     private void ask() {
+        if (inFlight > 0) {
+            return;
+        }
         try {
             query();
         } catch (ValidationException e) {
@@ -259,7 +264,7 @@ class ReportsPanel extends JPanel implements Reloadable {
 
     private void updateButtons() {
         boolean idle = inFlight == 0;
-        for (Component part : List.of(show, exportBooks, exportCustomers, exportSales, from, to, limit)) {
+        for (Component part : List.of(show, exportBooks, exportCustomers, exportSales)) {
             part.setEnabled(idle);
         }
     }
@@ -287,25 +292,73 @@ class ReportsPanel extends JPanel implements Reloadable {
         export("sales in that date range", name, () -> CsvExport.sales(reports.saleLines(days.from(), days.to())));
     }
 
-    /** Reads the rows, then asks where to save; nothing is asked or written when there are no rows. */
+    /**
+     * Read, ask where to save, check for the file, ask to replace, write, tell. The panel stays busy for the whole
+     * chain: every way out of it calls {@link #end}.
+     */
     private void export(String what, String suggested, Callable<CsvExport.Table> read) {
-        run(read, table -> {
+        inFlight++;
+        updateButtons();
+        chain(read, table -> {
             if (table.rows().isEmpty()) {
                 prompts.info(this, "There are no " + what + " to export.");
+                end();
             } else {
-                files.save(this, suggested).ifPresent(chosen -> write(chosen, table));
+                choose(suggested, table);
             }
-        }, error -> prompts.error(this, error));
+        });
     }
 
-    private void write(Path chosen, CsvExport.Table table) {
-        Path target = chosen.resolveSibling(CsvFile.withCsvExtension(chosen.getFileName().toString()));
-        if (Files.exists(target) && !prompts.confirm(this, target.getFileName() + " already exists. Replace it?")) {
+    private void choose(String suggested, CsvExport.Table table) {
+        Optional<Path> target;
+        try {
+            target = files.save(this, suggested)
+                    .map(c -> c.resolveSibling(CsvFile.withCsvExtension(c.getFileName().toString())));
+        } catch (InvalidPathException e) {
+            prompts.invalid(this, "That file name is not allowed. Choose another name.");
+            end();
             return;
         }
-        run(() -> CsvFile.write(target, table.header(), table.rows()), count ->
-                prompts.info(this, "Saved " + count + " rows to " + target.toAbsolutePath() + "."),
-                error -> prompts.error(this, error));
+        if (target.isEmpty()) {
+            end();
+            return;
+        }
+        Path path = target.get();
+        chain(() -> Files.exists(path), exists -> write(path, table, exists));
+    }
+
+    private void write(Path target, CsvExport.Table table, boolean exists) {
+        if (exists && !prompts.confirm(this, target.getFileName() + " already exists. Replace it?")) {
+            end();
+            return;
+        }
+        chain(() -> CsvFile.write(target, table.header(), table.rows(), exists), count -> {
+            prompts.info(this, "Saved " + count + (count == 1 ? " row" : " rows") + " to " + target.toAbsolutePath() + ".");
+            end();
+        });
+    }
+
+    /** One step of the export: off the event thread, then {@code next} on it, which must hand on or call end(). */
+    private <V> void chain(Callable<V> work, Consumer<V> next) {
+        Background.run(work, value -> {
+            try {
+                next.accept(value);
+            } catch (RuntimeException e) {
+                end();
+                throw e;
+            }
+        }, error -> {
+            try {
+                prompts.error(this, error);
+            } finally {
+                end();
+            }
+        });
+    }
+
+    private void end() {
+        inFlight--;
+        finished();
     }
 
     /** Tells the user what is wrong and puts the cursor on the field. The typed text stays. */

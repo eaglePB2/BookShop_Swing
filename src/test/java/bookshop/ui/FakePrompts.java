@@ -12,10 +12,13 @@ final class FakePrompts implements Prompts {
     final List<String> infos = new ArrayList<>();
     final List<Throwable> errors = new ArrayList<>();
     boolean answer = true;
+    /** Runs when a question is asked, so a test can look at the panel at that moment. */
+    Runnable onQuestion = () -> { };
 
     @Override
     public boolean confirm(Component parent, String message) {
         questions.add(message);
+        onQuestion.run();
         return answer;
     }
 

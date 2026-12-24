@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -62,8 +63,16 @@ public final class CsvFile {
         return name.toLowerCase(Locale.ROOT).endsWith(".csv") ? name : name + ".csv";
     }
 
-    /** Writes header and rows; returns the row count without the header. The old file stays whole on any failure. */
+    /** Writes header and rows, replacing an existing file; see the 4-argument form. */
     public static int write(Path target, List<String> header, List<List<String>> rows) {
+        return write(target, header, rows, true);
+    }
+
+    /**
+     * Writes header and rows; returns the row count without the header. The old file stays whole on any failure.
+     * With {@code replaceExisting} false, a file that is there at the end is never replaced.
+     */
+    public static int write(Path target, List<String> header, List<List<String>> rows, boolean replaceExisting) {
         StringBuilder text = new StringBuilder(String.join(",", header)).append("\r\n");
         rows.forEach(row -> text.append(String.join(",", row)).append("\r\n"));
         byte[] bytes = text.toString().getBytes(StandardCharsets.UTF_8);
@@ -72,7 +81,7 @@ public final class CsvFile {
             Path dir = target.toAbsolutePath().getParent();
             temp = Files.createTempFile(dir, "bookshop", ".tmp");
             Files.write(temp, withBom(bytes));
-            replace(temp, target);
+            replace(temp, target, replaceExisting);
             return rows.size();
         } catch (IOException e) {
             deleteQuietly(temp, e);
@@ -92,7 +101,16 @@ public final class CsvFile {
         return all;
     }
 
-    private static void replace(Path temp, Path target) throws IOException {
+    private static void replace(Path temp, Path target, boolean replaceExisting) throws IOException {
+        if (!replaceExisting) {
+            try {
+                Files.move(temp, target);
+            } catch (FileAlreadyExistsException e) {
+                throw new CsvWriteException("A file with that name appeared in the meantime, so nothing was replaced. "
+                        + "Export again to choose what to do.", e);
+            }
+            return;
+        }
         try {
             Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (AtomicMoveNotSupportedException e) {
@@ -113,12 +131,17 @@ public final class CsvFile {
 
     static CsvWriteException explain(IOException e) {
         String reason = e.getMessage() == null ? e.toString() : e.getMessage();
-        boolean locked = e instanceof AccessDeniedException || (e instanceof FileSystemException f
-                && f.getReason() != null && (f.getReason().contains("being used by another process")
-                        || f.getReason().toLowerCase(Locale.ROOT).contains("sharing violation")));
-        if (locked) {
+        boolean sharing = e instanceof FileSystemException f && f.getReason() != null
+                && (f.getReason().contains("being used by another process")
+                        || f.getReason().toLowerCase(Locale.ROOT).contains("sharing violation"));
+        if (sharing) {
             return new CsvWriteException("The file is open in another program, probably Excel. "
                     + "Close it and try again.", e);
+        }
+        // Windows gives the same AccessDeniedException for a locked, a read-only and a protected file.
+        if (e instanceof AccessDeniedException) {
+            return new CsvWriteException("The file could not be replaced. It may be open in another program "
+                    + "(such as Excel), marked read-only, or in a folder you are not allowed to write to.", e);
         }
         return new CsvWriteException("The file could not be saved: " + reason, e);
     }

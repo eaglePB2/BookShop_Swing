@@ -9,7 +9,7 @@ import javax.swing.filechooser.FileNameExtensionFilter;
 /** Where to save a file. Tests swap this for one that does not open a dialog. Asking to replace is the caller's job. */
 interface FileChooser {
 
-    /** The file the user chose, or empty when they cancelled. */
+    /** The file the user chose, or empty when they cancelled. A name Windows cannot hold throws InvalidPathException. */
     Optional<Path> save(Component parent, String suggestedName);
 
     FileChooser DIALOG = new FileChooser() {
