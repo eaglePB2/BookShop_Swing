@@ -13,6 +13,7 @@ import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JTextField;
@@ -28,6 +29,7 @@ final class LoginDialog extends JDialog {
     private final JLabel status = new JLabel(" ");
     private final JButton submit;
     private Staff staff;
+    private boolean accountExists;
 
     private LoginDialog(StaffStore store, boolean firstRun, Image icon) {
         super((Window) null, firstRun ? "Create the first account" : "Log in", ModalityType.APPLICATION_MODAL);
@@ -49,6 +51,9 @@ final class LoginDialog extends JDialog {
     static Optional<Staff> ask(StaffStore store, boolean firstRun, Image icon) {
         LoginDialog dialog = new LoginDialog(store, firstRun, icon);
         dialog.setVisible(true);
+        if (dialog.accountExists) {
+            return ask(store, false, icon);
+        }
         return Optional.ofNullable(dialog.staff);
     }
 
@@ -122,6 +127,12 @@ final class LoginDialog extends JDialog {
     }
 
     private void fail(Throwable error) {
+        if (error instanceof StaffStore.AccountExistsException) {
+            JOptionPane.showMessageDialog(this, "An account already exists. Log in with it.");
+            accountExists = true;
+            dispose();
+            return;
+        }
         submit.setEnabled(true);
         status.setText(" ");
         Errors.show(this, error);

@@ -10,6 +10,13 @@ import java.util.Optional;
 /** Staff accounts and login. */
 public final class StaffStore {
 
+    /** The first account was already created, for example by a second copy of the app. */
+    public static final class AccountExistsException extends IllegalStateException {
+        AccountExistsException() {
+            super("A staff account already exists.");
+        }
+    }
+
     /** Checked when the username is unknown, so both failures take the same time. */
     private static final String NO_USER_HASH = Passwords.hash(new char[0]);
 
@@ -33,17 +40,26 @@ public final class StaffStore {
         if (username.isBlank() || password.length == 0) {
             throw new IllegalArgumentException("Username and password are required.");
         }
+        String name = username.strip();
+        String hash = Passwords.hash(password);
+        return database.inTransaction(connection -> insertFirst(connection, name, hash));
+    }
+
+    private static Staff insertFirst(Connection connection, String username, String hash) throws SQLException {
+        // Conflicts with itself, so a second caller waits here and then sees the first account.
+        try (PreparedStatement lock = connection.prepareStatement("LOCK TABLE staff IN SHARE ROW EXCLUSIVE MODE")) {
+            lock.execute();
+        }
         String sql = "INSERT INTO staff (username, password_hash) "
                 + "SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM staff) RETURNING id";
-        try (Connection connection = database.open();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, username.strip());
-            statement.setString(2, Passwords.hash(password));
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, username);
+            statement.setString(2, hash);
             try (ResultSet result = statement.executeQuery()) {
                 if (!result.next()) {
-                    throw new IllegalStateException("A staff account already exists.");
+                    throw new AccountExistsException();
                 }
-                return new Staff(result.getInt(1), username.strip());
+                return new Staff(result.getInt(1), username);
             }
         }
     }
