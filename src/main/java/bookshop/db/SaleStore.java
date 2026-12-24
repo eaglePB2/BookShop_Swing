@@ -12,10 +12,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
-import java.time.format.ResolverStyle;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -32,9 +28,6 @@ public final class SaleStore {
             super(message);
         }
     }
-
-    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM/uuuu")
-            .withResolverStyle(ResolverStyle.STRICT);
 
     /** The WHERE part of a search and its values, in order. */
     private record Filter(String where, List<Object> values) {
@@ -251,14 +244,8 @@ public final class SaleStore {
 
     /** The local day on this PC: from its first moment up to, not including, the next day's. */
     private static Filter day(String text) {
-        LocalDate date;
-        try {
-            date = LocalDate.parse(text, DAY);
-        } catch (DateTimeParseException e) {
-            throw new ValidationException("search", "Type the date as dd/MM/yyyy, for example 31/12/2026.");
-        }
-        ZoneId zone = ZoneId.systemDefault();
-        return new Filter("s.sold_at >= ? AND s.sold_at < ?", List.of(
-                date.atStartOfDay(zone).toOffsetDateTime(), date.plusDays(1).atStartOfDay(zone).toOffsetDateTime()));
+        LocalDate date = Days.parse("search", text, "Type the date as dd/MM/yyyy, for example 31/12/2026.");
+        Days.Range range = Days.range(date, date);
+        return new Filter("s.sold_at >= ? AND s.sold_at < ?", List.of(range.from(), range.to()));
     }
 }
