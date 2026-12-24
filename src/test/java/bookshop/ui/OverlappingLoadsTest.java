@@ -1,0 +1,113 @@
+package bookshop.ui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import javax.swing.JTabbedPane;
+import javax.swing.JTextField;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/** Loads that overlap: the newest wins, nothing stale is shown, the buttons wait for all work. */
+class OverlappingLoadsTest {
+
+    private static final List<String> BUTTONS = List.of("find", "clear", "new", "save");
+
+    private GatedPanel panel;
+
+    @BeforeEach
+    void setUp() {
+        panel = Swing.onEdt(GatedPanel::new);
+    }
+
+    /** Types the text and presses Enter, without waiting for the load. */
+    private static void enter(GatedPanel panel, String text) {
+        Swing.onEdt(() -> {
+            JTextField field = Swing.find(panel, "search", JTextField.class);
+            field.setText(text);
+            field.postActionEvent();
+        });
+    }
+
+    private void assertButtons(boolean enabled) {
+        for (String name : BUTTONS) {
+            assertEquals(enabled, Swing.enabled(panel, name), name);
+        }
+    }
+
+    @Test
+    void enterWhileBusyStillRunsTheNewSearchAndItsAnswerIsShown() throws InterruptedException {
+        panel.hold("old");
+        enter(panel, "old");
+        panel.awaitStarted("old");
+
+        enter(panel, "new");
+        panel.awaitStarted("new");
+        panel.awaitFinished();
+
+        assertEquals("new", Swing.cell(panel, 0, 0));
+        panel.release("old");
+        panel.awaitFinished();
+    }
+
+    @Test
+    void anOlderAnswerArrivingAfterANewerOneIsNotShown() throws InterruptedException {
+        panel.hold("old");
+        panel.hold("new");
+        enter(panel, "old");
+        panel.awaitStarted("old");
+        enter(panel, "new");
+        panel.awaitStarted("new");
+
+        panel.release("new");
+        panel.awaitFinished();
+        panel.release("old");
+        panel.awaitFinished();
+
+        assertEquals(1, Swing.rows(panel));
+        assertEquals("new", Swing.cell(panel, 0, 0));
+    }
+
+    @Test
+    void buttonsStayDisabledUntilAllWorkHasFinished() throws InterruptedException {
+        panel.hold("old");
+        panel.hold("new");
+        enter(panel, "old");
+        panel.awaitStarted("old");
+        enter(panel, "new");
+        panel.awaitStarted("new");
+        assertButtons(false);
+        assertFalse(Swing.enabled(panel, "remove"));
+
+        panel.release("new");
+        panel.awaitFinished();
+        assertButtons(false);
+
+        panel.release("old");
+        panel.awaitFinished();
+        assertButtons(true);
+    }
+
+    @Test
+    void changingTabWhileBusyReloadsWithTheNewestTextAndKeepsItsAnswer() throws InterruptedException {
+        GatedPanel books = Swing.onEdt(GatedPanel::new);
+        JTabbedPane tabs = Swing.onEdt(() -> new MainTabs(panel, books));
+        books.hold("old");
+        books.hold("new");
+        enter(books, "old");
+        books.awaitStarted("old");
+        Swing.type(books, "search", "new");
+
+        Swing.onEdt(() -> tabs.setSelectedComponent(books));
+        books.awaitStarted("new");
+        books.release("new");
+        books.awaitFinished();
+        books.release("old");
+        books.awaitFinished();
+
+        assertEquals("new", Swing.cell(books, 0, 0));
+        assertTrue(Swing.enabled(books, "find"));
+    }
+}

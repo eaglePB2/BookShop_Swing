@@ -29,6 +29,8 @@ final class BooksPanel extends CatalogPanel<Book> {
     private final JTextField year = field("year", 5);
     private final JTextField price = field("price", 8);
     private final JTextField stock = field("stock", 5);
+    /** The stock the form showed when the book was loaded into it; the baseline for noticing other changes. */
+    private int loadedStock;
     /** Written by the loading thread, read on the event thread once that load has finished. */
     private volatile List<Category> categories = List.of();
 
@@ -91,6 +93,7 @@ final class BooksPanel extends CatalogPanel<Book> {
         year.setText(String.valueOf(b.publishYear()));
         price.setText(b.price().toPlainString());
         stock.setText(String.valueOf(b.stock()));
+        loadedStock = b.stock();
     }
 
     @Override
@@ -134,17 +137,17 @@ final class BooksPanel extends CatalogPanel<Book> {
             return;
         }
         Integer id = editing == null ? null : editing.id();
-        run(() -> id == null ? store.add(input) : store.update(id, input),
-                saved -> load(saved, true), error -> saveFailed(error, input));
+        // An untouched stock field must not write stock back over a change made elsewhere.
+        Integer expected = id == null || input.stock() == loadedStock ? null : loadedStock;
+        run(() -> id == null ? store.add(input) : store.update(id, input, expected),
+                saved -> load(saved, true), error -> saveFailed(error, input, id == null));
     }
 
-    private void saveFailed(Throwable error, BookInput input) {
+    private void saveFailed(Throwable error, BookInput input, boolean adding) {
         if (error instanceof BookStore.RemovedIsbnException removed) {
-            String question = "A removed book has this ISBN (" + removed.title()
-                    + "). Restore it with the values in the form?";
-            if (prompts.confirm(this, question)) {
-                run(() -> store.restore(input), saved -> load(saved, true));
-            }
+            removedIsbn(removed, input, adding);
+        } else if (error instanceof BookStore.StockChangedException changed) {
+            stockChanged(changed.current(), input.stock());
         } else if (error instanceof BookStore.DuplicateIsbnException) {
             reject("isbn", error.getMessage());
         } else if (error instanceof RecordNotFoundException) {
@@ -152,5 +155,24 @@ final class BooksPanel extends CatalogPanel<Book> {
         } else {
             prompts.error(this, error);
         }
+    }
+
+    private void removedIsbn(BookStore.RemovedIsbnException removed, BookInput input, boolean adding) {
+        if (!adding) {
+            reject("isbn", "ISBN " + input.isbn() + " belongs to a removed book (" + removed.title()
+                    + "). Use another ISBN, or add a new book with it to restore that one.");
+        } else if (prompts.confirm(this, "A removed book has this ISBN (" + removed.title()
+                + "). Restore it with the values in the form?")) {
+            run(() -> store.restore(input), saved -> load(saved, true));
+        }
+    }
+
+    /** Shows the stock as it is now, keeps everything else typed, saves nothing. */
+    private void stockChanged(int current, int typed) {
+        loadedStock = current;
+        stock.setText(String.valueOf(current));
+        prompts.invalid(this, "The stock of this book changed to " + current + " since you opened it (you typed "
+                + typed + "). Nothing was saved. Check the stock, then Save again.");
+        reload();
     }
 }

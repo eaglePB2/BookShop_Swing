@@ -39,7 +39,10 @@ abstract class CatalogPanel<T> extends JPanel {
     private final RowsModel model;
     private final JTable table;
     private List<T> items = List.of();
-    private boolean busy;
+    /** Counts loads started; only the newest answer is shown. Event thread only. */
+    private int loadSeq;
+    /** Work started and not yet finished; the panel is busy while it is above 0. Event thread only. */
+    private int inFlight;
     private boolean filling;
 
     CatalogPanel(String searchLabel, RowsModel model, int... widths) {
@@ -106,6 +109,10 @@ abstract class CatalogPanel<T> extends JPanel {
     void afterLoad() {
     }
 
+    /** Called on the event thread when any piece of work has ended, shown or not. Tests use it to know when. */
+    void workFinished() {
+    }
+
     // ---- for the subclass
 
     final void setForm(JComponent form) {
@@ -118,10 +125,22 @@ abstract class CatalogPanel<T> extends JPanel {
         load(editing == null ? null : idOf(editing), false);
     }
 
-    /** Reloads, then selects the row with this ID; {@code refill} also copies it into the form. */
+    /**
+     * Reloads, then selects the row with this ID; {@code refill} also copies it into the form.
+     * A newer load makes this one's answer (or failure) obsolete: it is dropped, never shown.
+     */
     final void load(Integer selectId, boolean refill) {
         String text = search.getText();
-        run(() -> rows(text), found -> show(found, selectId, refill));
+        int mine = ++loadSeq;
+        run(() -> rows(text), found -> {
+            if (mine == loadSeq) {
+                show(found, selectId, refill);
+            }
+        }, error -> {
+            if (mine == loadSeq) {
+                prompts.error(this, error);
+            }
+        });
     }
 
     final <V> void run(Callable<V> work, Consumer<V> onSuccess) {
@@ -129,20 +148,28 @@ abstract class CatalogPanel<T> extends JPanel {
     }
 
     final <V> void run(Callable<V> work, Consumer<V> onSuccess, Consumer<Throwable> onFailure) {
-        busy = true;
+        inFlight++;
         updateButtons();
         Background.run(work, value -> {
-            busy = false;
+            inFlight--;
             try {
                 onSuccess.accept(value);
             } finally {
-                updateButtons();
+                finished();
             }
         }, error -> {
-            busy = false;
-            onFailure.accept(error);
-            updateButtons();
+            inFlight--;
+            try {
+                onFailure.accept(error);
+            } finally {
+                finished();
+            }
         });
+    }
+
+    private void finished() {
+        updateButtons();
+        workFinished();
     }
 
     /** Tells the user which field is wrong and puts the cursor there. The typed values stay. */
@@ -245,10 +272,11 @@ abstract class CatalogPanel<T> extends JPanel {
     }
 
     private void updateButtons() {
+        boolean idle = inFlight == 0;
         for (JButton button : List.of(find, clear, add, save)) {
-            button.setEnabled(!busy);
+            button.setEnabled(idle);
         }
-        remove.setEnabled(!busy && table.getSelectedRow() >= 0);
+        remove.setEnabled(idle && table.getSelectedRow() >= 0);
     }
 
     private void wireButtons() {

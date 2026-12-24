@@ -89,13 +89,51 @@ class BookStoreTest {
         int id = store.add(input("9780000000001", "Moon Tales", "Siti Example"));
 
         store.update(id, new BookInput("9780000000009", "New Title", "New Author", fiction.id(), 1999,
-                new BigDecimal("5.00"), 0));
+                new BigDecimal("5.00"), 0), 3);
 
         Book book = store.search("").get(0);
         assertEquals("9780000000009", book.isbn());
         assertEquals("New Title", book.title());
         assertEquals(new BigDecimal("5.00"), book.price());
         assertEquals(0, book.stock());
+    }
+
+    private int bookWithStockChangedElsewhere() throws SQLException {
+        int id = store.add(input("9780000000001", "Moon Tales", "Siti Example"));
+        TestDatabase.execute(database, "UPDATE book SET stock = 7");
+        return id;
+    }
+
+    @Test
+    void updateWithoutExpectedStockLeavesStockAlone() throws SQLException {
+        int id = bookWithStockChangedElsewhere();
+
+        store.update(id, input("9780000000001", "New Title", "Siti Example"), null);
+
+        assertEquals("New Title|7", TestDatabase.query(database, "SELECT title || '|' || stock FROM book"));
+    }
+
+    @Test
+    void updateRejectsAStaleExpectedStockAndChangesNothing() throws SQLException {
+        int id = bookWithStockChangedElsewhere();
+
+        BookStore.StockChangedException e = assertThrows(BookStore.StockChangedException.class,
+                () -> store.update(id, input("9780000000001", "New Title", "Siti Example"), 3));
+
+        assertEquals(7, e.current());
+        assertEquals("Moon Tales|7", TestDatabase.query(database, "SELECT title || '|' || stock FROM book"));
+    }
+
+    @Test
+    void updateWritesStockWhenTheExpectedValueStillHolds() throws SQLException {
+        int id = bookWithStockChangedElsewhere();
+
+        store.update(id, new BookInput("9780000000001", "Moon Tales", "Siti Example", fiction.id(), 2001,
+                new BigDecimal("25.90"), 9), 7);
+
+        assertEquals("9", TestDatabase.query(database, "SELECT stock FROM book"));
+        assertThrows(RecordNotFoundException.class,
+                () -> store.update(9999, input("9780000000005", "x", "y"), 3));
     }
 
     @Test
@@ -115,8 +153,8 @@ class BookStoreTest {
 
         assertThrows(RecordNotFoundException.class, () -> store.deactivate(id));
         assertThrows(RecordNotFoundException.class, () -> store.deactivate(9999));
-        assertThrows(RecordNotFoundException.class, () -> store.update(id, input("9780000000001", "x", "y")));
-        assertThrows(RecordNotFoundException.class, () -> store.update(9999, input("9780000000005", "x", "y")));
+        assertThrows(RecordNotFoundException.class, () -> store.update(id, input("9780000000001", "x", "y"), null));
+        assertThrows(RecordNotFoundException.class, () -> store.update(9999, input("9780000000005", "x", "y"), null));
     }
 
     @Test
@@ -135,7 +173,7 @@ class BookStoreTest {
         int second = store.add(input("9780000000002", "Sun Stories", "Aiman Test"));
 
         assertThrows(BookStore.DuplicateIsbnException.class,
-                () -> store.update(second, input("9780000000001", "Sun Stories", "Aiman Test")));
+                () -> store.update(second, input("9780000000001", "Sun Stories", "Aiman Test"), null));
     }
 
     @Test
@@ -202,6 +240,8 @@ class BookStoreTest {
         assertEquals("price", fieldOf(draft("1", "T", "1.234", "2000")));
         assertEquals("price", fieldOf(draft("1", "T", "-1", "2000")));
         assertEquals("price", fieldOf(draft("1", "T", "abc", "2000")));
+        assertEquals("price", fieldOf(draft("1", "T", "1e1", "2000")));
+        assertEquals("price", fieldOf(draft("1", "T", "1E1", "2000")));
         assertEquals("price", fieldOf(draft("1", "T", "100000000", "2000")));
         assertEquals("year", fieldOf(draft("1", "T", "1", "0")));
         assertEquals("year", fieldOf(draft("1", "T", "1", "10000")));

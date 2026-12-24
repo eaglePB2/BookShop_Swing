@@ -220,4 +220,69 @@ class BooksPanelTest {
         assertEquals(5, Swing.cell(panel, 0, STOCK));
         assertEquals(100, Swing.cell(panel, 2, STOCK));
     }
+
+    @Test
+    void exponentPriceIsRefused() throws SQLException {
+        fillForm("978-1-111", "Moon Tales", "1e1");
+        Swing.click(panel, "save");
+
+        assertTrue(prompts.problems.get(0).contains("Price"));
+        assertEquals(null, dbRows());
+    }
+
+    @Test
+    void editingToARemovedBooksIsbnSaysSoAndOffersNoRestore() throws SQLException {
+        store.deactivate(seed("9781111", "Moon Tales", "25.90", 3));
+        seed("9782222", "Sun Stories", "10.00", 4);
+        reload();
+        Swing.selectRow(panel, 0);
+        Swing.type(panel, "isbn", "9781111");
+
+        Swing.click(panel, "save");
+
+        assertTrue(prompts.questions.isEmpty());
+        assertTrue(prompts.problems.get(0).contains("9781111"));
+        assertTrue(prompts.problems.get(0).contains("Moon Tales"));
+        assertEquals("9781111", Swing.text(panel, "isbn"));
+        assertEquals("9781111|Moon Tales|25.90|3|false;9782222|Sun Stories|10.00|4|true", dbRows());
+    }
+
+    private void openFirstRowThenChangeStockElsewhere() throws SQLException {
+        seed("9780000000001", "Moon Tales", "25.90", 3);
+        reload();
+        Swing.selectRow(panel, 0);
+        TestDatabase.execute(database, "UPDATE book SET stock = 7");
+    }
+
+    @Test
+    void untouchedStockDoesNotOverwriteAChangeMadeElsewhere() throws SQLException {
+        openFirstRowThenChangeStockElsewhere();
+        Swing.type(panel, "title", "Moon Tales II");
+
+        Swing.click(panel, "save");
+
+        assertEquals("9780000000001|Moon Tales II|25.90|7|true", dbRows());
+        assertTrue(prompts.problems.isEmpty());
+        assertEquals(7, Swing.cell(panel, 0, STOCK));
+        assertEquals("7", Swing.text(panel, "stock"));
+    }
+
+    @Test
+    void editedStockAfterAChangeElsewhereSavesNothingAndShowsTheCurrentStock() throws SQLException {
+        openFirstRowThenChangeStockElsewhere();
+        Swing.type(panel, "title", "Moon Tales II");
+        Swing.type(panel, "stock", "9");
+
+        Swing.click(panel, "save");
+
+        assertEquals("9780000000001|Moon Tales|25.90|7|true", dbRows());
+        assertEquals(1, prompts.problems.size());
+        assertTrue(prompts.problems.get(0).contains("7"));
+        assertEquals("7", Swing.text(panel, "stock"));
+        assertEquals("Moon Tales II", Swing.text(panel, "title"));
+        assertEquals(7, Swing.cell(panel, 0, STOCK));
+
+        Swing.click(panel, "save");
+        assertEquals("9780000000001|Moon Tales II|25.90|7|true", dbRows());
+    }
 }

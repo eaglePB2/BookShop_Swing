@@ -40,11 +40,25 @@ public final class BookStore {
         }
     }
 
+    /** The stock in the database is no longer the value the caller started from. */
+    public static final class StockChangedException extends RuntimeException {
+        private final int current;
+
+        StockChangedException(int current) {
+            super("The stock is now " + current + ".");
+            this.current = current;
+        }
+
+        public int current() {
+            return current;
+        }
+    }
+
     private static final String UNIQUE_VIOLATION = "23505";
     private static final String SELECT = "SELECT b.id, b.isbn, b.title, b.author, b.category_id, c.name, "
             + "b.publish_year, b.price, b.stock FROM book b JOIN category c ON c.id = b.category_id ";
     private static final String FIELDS = "isbn = ?, title = ?, author = ?, category_id = ?, "
-            + "publish_year = ?, price = ?, stock = ?";
+            + "publish_year = ?, price = ?";
 
     private final Database database;
 
@@ -92,17 +106,31 @@ public final class BookStore {
     public int add(BookInput input) throws SQLException {
         String sql = "INSERT INTO book (isbn, title, author, category_id, publish_year, price, stock) "
                 + "VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id";
-        return write(sql, input, null);
+        return write(sql, input, input.stock());
     }
 
-    public int update(int id, BookInput input) throws SQLException {
-        return write("UPDATE book SET " + FIELDS + " WHERE id = ? AND active RETURNING id", input, id);
+    /**
+     * Changes the book. With {@code expectedStock} null the stored stock is left alone; otherwise the stock
+     * is set only if it still equals {@code expectedStock}, else {@link StockChangedException}.
+     */
+    public int update(int id, BookInput input, Integer expectedStock) throws SQLException {
+        if (expectedStock == null) {
+            return write("UPDATE book SET " + FIELDS + " WHERE id = ? AND active RETURNING id", input, id);
+        }
+        try {
+            return write("UPDATE book SET " + FIELDS + ", stock = ? WHERE id = ? AND active AND stock = ? "
+                    + "RETURNING id", input, input.stock(), id, expectedStock);
+        } catch (RecordNotFoundException e) {
+            Integer now = activeStock(id);
+            throw now == null ? e : new StockChangedException(now);
+        }
     }
 
     /** Reactivates the removed book with this ISBN and overwrites it with the given values. */
     public int restore(BookInput input) throws SQLException {
-        return write("UPDATE book SET " + FIELDS + ", active = true WHERE isbn = ? AND NOT active RETURNING id",
-                input, input.isbn());
+        return write("UPDATE book SET " + FIELDS
+                + ", stock = ?, active = true WHERE isbn = ? AND NOT active RETURNING id",
+                input, input.stock(), input.isbn());
     }
 
     public void deactivate(int id) throws SQLException {
@@ -116,8 +144,20 @@ public final class BookStore {
         }
     }
 
-    /** Runs a statement that takes the seven fields, then an optional key, and returns the row's id. */
-    private int write(String sql, BookInput input, Object key) throws SQLException {
+    /** The stock of the active book, or null if it is gone. */
+    private Integer activeStock(int id) throws SQLException {
+        try (Connection connection = database.open();
+                PreparedStatement statement = connection.prepareStatement(
+                        "SELECT stock FROM book WHERE id = ? AND active")) {
+            statement.setInt(1, id);
+            try (ResultSet result = statement.executeQuery()) {
+                return result.next() ? result.getInt(1) : null;
+            }
+        }
+    }
+
+    /** Runs a statement that takes the six fields, then the extra values in order, and returns the row's id. */
+    private int write(String sql, BookInput input, Object... rest) throws SQLException {
         try (Connection connection = database.open();
                 PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, input.isbn());
@@ -126,9 +166,8 @@ public final class BookStore {
             statement.setInt(4, input.categoryId());
             statement.setInt(5, input.publishYear());
             statement.setBigDecimal(6, input.price());
-            statement.setInt(7, input.stock());
-            if (key != null) {
-                statement.setObject(8, key);
+            for (int i = 0; i < rest.length; i++) {
+                statement.setObject(7 + i, rest[i]);
             }
             try (ResultSet result = statement.executeQuery()) {
                 if (!result.next()) {

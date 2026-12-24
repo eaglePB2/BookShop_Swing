@@ -17,8 +17,8 @@ public record BookDraft(String isbn, String title, String author, Category categ
             throw new ValidationException("category", "Choose a category.");
         }
         return new BookInput(digits, required("title", "Title", title), required("author", "Author", author),
-                category.id(), whole("year", "Year", year, 1, 9999), money(),
-                stock.isBlank() ? 0 : whole("stock", "Stock", stock, 0, Integer.MAX_VALUE));
+                category.id(), whole("year", year, 1, 9999), money(),
+                stock.isBlank() ? 0 : whole("stock", stock, 0, Integer.MAX_VALUE));
     }
 
     private static String required(String field, String label, String text) {
@@ -28,7 +28,9 @@ public record BookDraft(String isbn, String title, String author, Category categ
         return text.strip();
     }
 
-    private static int whole(String field, String label, String text, int min, int max) {
+    /** The label in the message is the field name with a capital letter. */
+    private static int whole(String field, String text, int min, int max) {
+        String label = Character.toUpperCase(field.charAt(0)) + field.substring(1);
         try {
             int value = Integer.parseInt(text.strip());
             if (value >= min && value <= max) {
@@ -42,10 +44,15 @@ public record BookDraft(String isbn, String title, String author, Category categ
     }
 
     private BigDecimal money() {
+        String text = price.strip();
         BigDecimal value;
         try {
-            value = new BigDecimal(price.strip());
+            // BigDecimal accepts 1e1; a price is typed as plain digits.
+            value = text.matches(".*[eE].*") ? null : new BigDecimal(text);
         } catch (NumberFormatException e) {
+            value = null;
+        }
+        if (value == null) {
             throw new ValidationException("price", "Price must be a number such as 25.90.");
         }
         if (value.signum() < 0 || value.compareTo(MAX_PRICE) > 0) {
