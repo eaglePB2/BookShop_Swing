@@ -1,0 +1,24 @@
+# Bookshop Management System
+
+Java 21 Swing desktop app on PostgreSQL 18 (Docker, this PC only). It replaces a text-file mockup.
+The contract for the rebuild is `docs/SPEC.md`; read it before changing anything.
+
+## Rules
+- Swing screens never contain SQL. SQL lives only in the `db` package, always with `PreparedStatement`.
+- Database calls run off the Swing event thread (`SwingWorker`). Errors are shown to the user, never swallowed.
+- Money is `BigDecimal` / `numeric(10,2)`, never `double`. Currency is RM.
+- Runtime dependencies: the PostgreSQL driver only. Anything else needs the PO's approval.
+- The legacy root `.java` files and `database/*.txt` stay until the new app replaces them and the PO agrees to remove them.
+- `IMG_7667.JPG` shows a real customer's data. Never commit it, copy from it, or use its names in test data.
+- Tests use their own database, never the demo one.
+
+## QA codes
+- `builder_code`: `BS`
+- Reports go under `docs/qa/` (git-ignored).
+
+| Phase | Module | Title |
+|---|---|---|
+| `P1` | `CORE` | Foundation: database, import, login |
+| `P2` | `CATALOG` | Books and Customers tabs |
+| `P3` | `SALES` | Sales tab and stock |
+| `P4` | `REPORTS` | Reports and CSV export |

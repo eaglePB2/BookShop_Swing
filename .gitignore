@@ -1,0 +1,18 @@
+# Real customer data in the reference photo: never commit
+IMG_7667.JPG
+
+# Secrets and local config
+.env
+
+# Build output
+target/
+*.class
+
+# Local QA reports
+docs/qa/
+
+# Editors and tools
+.idea/
+*.iml
+.claude/worktrees/
+.claude/settings.local.json
