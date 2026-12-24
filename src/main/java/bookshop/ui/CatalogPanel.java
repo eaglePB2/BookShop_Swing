@@ -1,15 +1,14 @@
 package bookshop.ui;
 
+import static bookshop.ui.Ui.button;
+import static bookshop.ui.Ui.named;
+import static bookshop.ui.Ui.table;
+
 import java.awt.BorderLayout;
-import java.awt.Component;
-import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.util.List;
-import java.util.concurrent.Callable;
-import java.util.function.Consumer;
-import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
@@ -23,27 +22,22 @@ import javax.swing.ListSelectionModel;
  * What the Books and Customers tabs share: search row, sortable table, mode heading, buttons and the
  * rule that nothing can be clicked while the database is busy. The subclass supplies the form and the data.
  */
-abstract class CatalogPanel<T> extends JPanel implements Reloadable {
+abstract class CatalogPanel<T> extends WorkPanel {
 
-    Prompts prompts = Prompts.DIALOGS;
     /** The row being edited, or null when adding. */
     T editing;
 
     final JTextField search = new JTextField(24);
-    private final JButton find = new JButton("Find");
-    private final JButton clear = new JButton("Clear");
-    private final JButton add = new JButton("New");
-    private final JButton save = new JButton("Save");
-    private final JButton remove = new JButton("Remove");
-    private final JLabel mode = new JLabel();
+    private final JButton find = button("Find", "find", 'F');
+    private final JButton clear = button("Clear", "clear", 'l');
+    private final JButton add = button("New", "new", 'N');
+    private final JButton save = button("Save", "save", 'S');
+    private final JButton remove = button("Remove", "remove", 'R');
+    private final JLabel mode = named(new JLabel(), "mode");
     private final JPanel south = new JPanel(new BorderLayout(0, 6));
     private final RowsModel model;
     private final JTable table;
     private List<T> items = List.of();
-    /** Counts loads started; only the newest answer is shown. Event thread only. */
-    private int loadSeq;
-    /** Work started and not yet finished; the panel is busy while it is above 0. Event thread only. */
-    private int inFlight;
     private FormArea formArea;
     /** The panels whose forms share one height; just this one until {@link #matchFormHeights} says otherwise. */
     private CatalogPanel<?>[] peers = {this};
@@ -53,33 +47,19 @@ abstract class CatalogPanel<T> extends JPanel implements Reloadable {
     private boolean pendingRefill;
 
     CatalogPanel(String searchLabel, RowsModel model, int... widths) {
-        super(new BorderLayout(0, 8));
         this.model = model;
         table = new JTable(model);
-        setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
         search.setName("search");
-        find.setName("find");
-        clear.setName("clear");
-        add.setName("new");
-        save.setName("save");
-        remove.setName("remove");
-        mode.setName("mode");
         mode.setFont(mode.getFont().deriveFont(Font.BOLD));
-        table.setName("table");
+        table(table, "table", widths);
         table.setAutoCreateRowSorter(true);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        table.setFillsViewportHeight(true);
-        table.setRowHeight(22);
-        for (int i = 0; i < widths.length; i++) {
-            table.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
-        }
         table.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting() && !filling) {
                 selectionChanged();
             }
         });
         wireButtons();
-        setMnemonics();
         add(searchRow(searchLabel), BorderLayout.NORTH);
         add(new JScrollPane(table), BorderLayout.CENTER);
         south.add(mode, BorderLayout.NORTH);
@@ -114,10 +94,6 @@ abstract class CatalogPanel<T> extends JPanel implements Reloadable {
 
     /** Called on the event thread after each load, before the selection is restored. */
     void afterLoad() {
-    }
-
-    /** Called on the event thread when any piece of work has ended, shown or not. Tests use it to know when. */
-    void workFinished() {
     }
 
     // ---- for the subclass
@@ -176,67 +152,10 @@ abstract class CatalogPanel<T> extends JPanel implements Reloadable {
             pendingRefill = refill;
         }
         String text = search.getText();
-        int mine = ++loadSeq;
-        run(() -> rows(text), found -> {
-            if (mine == loadSeq) {
-                show(found);
-            }
-        }, error -> {
-            if (mine == loadSeq) {
-                pendingId = null; // the newest load failed for good: nothing is left to select
-                prompts.error(this, error);
-            }
+        newest(() -> rows(text), this::show, error -> {
+            pendingId = null; // the newest load failed for good: nothing is left to select
+            prompts.error(this, error);
         });
-    }
-
-    final <V> void run(Callable<V> work, Consumer<V> onSuccess) {
-        run(work, onSuccess, error -> prompts.error(this, error));
-    }
-
-    final <V> void run(Callable<V> work, Consumer<V> onSuccess, Consumer<Throwable> onFailure) {
-        inFlight++;
-        updateButtons();
-        Background.run(work, value -> {
-            inFlight--;
-            try {
-                onSuccess.accept(value);
-            } finally {
-                finished();
-            }
-        }, error -> {
-            inFlight--;
-            try {
-                onFailure.accept(error);
-            } finally {
-                finished();
-            }
-        });
-    }
-
-    private void finished() {
-        updateButtons();
-        workFinished();
-    }
-
-    /** Tells the user which field is wrong and puts the cursor there. The typed values stay. */
-    final void reject(String field, String message) {
-        prompts.invalid(this, message);
-        Component bad = byName(this, field);
-        if (bad != null) {
-            bad.requestFocusInWindow();
-        }
-    }
-
-    static Component byName(Container root, String name) {
-        for (Component child : root.getComponents()) {
-            if (name.equals(child.getName())) {
-                return child;
-            }
-            if (child instanceof Container inner && byName(inner, name) instanceof Component found) {
-                return found;
-            }
-        }
-        return null;
     }
 
     // ---- internals
@@ -322,8 +241,9 @@ abstract class CatalogPanel<T> extends JPanel implements Reloadable {
         }
     }
 
-    private void updateButtons() {
-        boolean idle = inFlight == 0;
+    @Override
+    void updateButtons() {
+        boolean idle = idle();
         for (JButton button : List.of(find, clear, add, save)) {
             button.setEnabled(idle);
         }
@@ -360,13 +280,5 @@ abstract class CatalogPanel<T> extends JPanel implements Reloadable {
         row.add(save);
         row.add(remove);
         return row;
-    }
-
-    private void setMnemonics() {
-        find.setMnemonic('F');
-        clear.setMnemonic('l');
-        add.setMnemonic('N');
-        save.setMnemonic('S');
-        remove.setMnemonic('R');
     }
 }

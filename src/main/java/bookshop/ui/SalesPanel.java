@@ -1,5 +1,11 @@
 package bookshop.ui;
 
+import static bookshop.ui.Ui.button;
+import static bookshop.ui.Ui.label;
+import static bookshop.ui.Ui.named;
+import static bookshop.ui.Ui.row;
+import static bookshop.ui.Ui.table;
+
 import bookshop.db.BookStore;
 import bookshop.db.CustomerStore;
 import bookshop.db.SaleStore;
@@ -22,8 +28,6 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.Callable;
-import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.ButtonGroup;
 import javax.swing.DefaultCellEditor;
@@ -38,7 +42,7 @@ import javax.swing.ListSelectionModel;
 import javax.swing.table.DefaultTableCellRenderer;
 
 /** The Sales tab: find and void sales, and type a new sale that survives tab switches until saved or reset. */
-class SalesPanel extends JPanel implements Reloadable {
+class SalesPanel extends WorkPanel {
 
     /**
      * What one refresh shows: the active customers and books, and the sales for the current search. When the
@@ -52,8 +56,6 @@ class SalesPanel extends JPanel implements Reloadable {
     private static final Class<?>[] TYPES = {Integer.class, Integer.class, String.class, OffsetDateTime.class,
         String.class, BigDecimal.class, String.class};
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
-
-    Prompts prompts = Prompts.DIALOGS;
 
     private final SaleStore sales;
     private final CustomerStore customers;
@@ -84,10 +86,6 @@ class SalesPanel extends JPanel implements Reloadable {
 
     private List<SaleRow> items = List.of();
     private boolean filling;
-    /** Counts loads started; only the newest answer is shown. Event thread only. */
-    private int loadSeq;
-    /** Work started and not yet finished; the panel is busy while it is above 0. Event thread only. */
-    private int inFlight;
     /** A sale to select once a load shows it; survives loads that a newer load replaces. */
     private Integer pendingId;
     /** Why the last save was refused; told to the user together with what the next load finds. */
@@ -99,12 +97,10 @@ class SalesPanel extends JPanel implements Reloadable {
     private boolean searchAsked;
 
     SalesPanel(SaleStore sales, CustomerStore customers, BookStore books, Staff staff) {
-        super(new BorderLayout(0, 8));
         this.sales = sales;
         this.customers = customers;
         this.books = books;
         this.staff = staff;
-        setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
         add(searchRow(), BorderLayout.NORTH);
         add(salesList(), BorderLayout.CENTER);
         add(newSale(), BorderLayout.SOUTH);
@@ -115,37 +111,17 @@ class SalesPanel extends JPanel implements Reloadable {
 
     // ---- layout
 
-    private static <C extends Component> C named(C component, String name) {
-        component.setName(name);
-        return component;
-    }
-
-    private static JButton button(String text, String name, char mnemonic) {
-        JButton button = named(new JButton(text), name);
-        button.setMnemonic(mnemonic);
-        return button;
-    }
-
     private static JRadioButton radio(String text, String name, char mnemonic) {
         JRadioButton radio = named(new JRadioButton(text), name);
         radio.setMnemonic(mnemonic);
         return radio;
     }
 
-    private static JLabel label(String text, char mnemonic, Component target) {
-        JLabel label = new JLabel(text);
-        label.setDisplayedMnemonic(mnemonic);
-        label.setLabelFor(target);
+    /** A label of one width, so the fields of the rows below it line up. */
+    private static JLabel alignedLabel(String text, char mnemonic, Component target) {
+        JLabel label = label(text, mnemonic, target);
         label.setPreferredSize(new Dimension(75, label.getPreferredSize().height));
         return label;
-    }
-
-    private static JPanel row(int align, Component... parts) {
-        JPanel row = new JPanel(new FlowLayout(align, 6, 0));
-        for (Component part : parts) {
-            row.add(part);
-        }
-        return row;
     }
 
     private JPanel searchRow() {
@@ -154,22 +130,13 @@ class SalesPanel extends JPanel implements Reloadable {
         for (JRadioButton radio : List.of(byName, byCustomer, byDate)) {
             group.add(radio);
         }
-        JLabel label = new JLabel("Search:");
-        label.setDisplayedMnemonic('h');
-        label.setLabelFor(search);
-        return row(FlowLayout.LEFT, label, search, byName, byCustomer, byDate, find, clear);
+        return row(FlowLayout.LEFT, label("Search:", 'h', search), search, byName, byCustomer, byDate, find, clear);
     }
 
     private JPanel salesList() {
-        table.setName("table");
+        table(table, "table", 60, 90, 160, 120, 330, 90, 70);
         table.setAutoCreateRowSorter(true);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        table.setFillsViewportHeight(true);
-        table.setRowHeight(22);
-        int[] widths = {60, 90, 160, 120, 330, 90, 70};
-        for (int i = 0; i < widths.length; i++) {
-            table.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
-        }
         table.setDefaultRenderer(OffsetDateTime.class, new DefaultTableCellRenderer() {
             @Override
             protected void setValue(Object value) {
@@ -184,21 +151,14 @@ class SalesPanel extends JPanel implements Reloadable {
 
     private JPanel newSale() {
         total.setFont(total.getFont().deriveFont(Font.BOLD));
-        linesTable.setName("lines");
+        table(linesTable, "lines", 110, 280, 50, 90, 110, 160);
         linesTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        linesTable.setFillsViewportHeight(true);
-        linesTable.setRowHeight(22);
         linesTable.setPreferredScrollableViewportSize(new Dimension(800, 88));
         linesTable.getColumnModel().getColumn(NewSaleLines.QTY).setCellEditor(new QtyEditor());
-        int[] widths = {110, 280, 50, 90, 110, 160};
-        for (int i = 0; i < widths.length; i++) {
-            linesTable.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
-        }
         JPanel pickers = new JPanel(new GridLayout(0, 1, 0, 4));
         JLabel qty = label("Qty:", 'Q', quantity);
-        qty.setPreferredSize(null);
-        pickers.add(row(FlowLayout.LEFT, label("Customer:", 'C', customerBox.filter), customerBox));
-        pickers.add(row(FlowLayout.LEFT, label("Book:", 'B', bookBox.filter), bookBox, qty, quantity, addLine));
+        pickers.add(row(FlowLayout.LEFT, alignedLabel("Customer:", 'C', customerBox.filter), customerBox));
+        pickers.add(row(FlowLayout.LEFT, alignedLabel("Book:", 'B', bookBox.filter), bookBox, qty, quantity, addLine));
         JPanel box = new JPanel(new BorderLayout(0, 6));
         box.setBorder(BorderFactory.createTitledBorder("New sale"));
         box.add(pickers, BorderLayout.NORTH);
@@ -230,10 +190,6 @@ class SalesPanel extends JPanel implements Reloadable {
 
     // ---- work
 
-    /** Called on the event thread when any piece of work has ended, shown or not. Tests use it to know when. */
-    void workFinished() {
-    }
-
     /** Runs off the event thread. A bad search text does not stop the pickers and prices from refreshing. */
     Snapshot snapshot(SaleSearch find) throws SQLException {
         List<SaleRow> found = null;
@@ -257,46 +213,13 @@ class SalesPanel extends JPanel implements Reloadable {
     public void reload() {
         SaleSearch find = new SaleSearch(byDate.isSelected() ? SaleSearch.Kind.DATE
                 : byCustomer.isSelected() ? SaleSearch.Kind.CUSTOMER_ID : SaleSearch.Kind.NAME, search.getText());
-        int mine = ++loadSeq;
-        run(() -> snapshot(find), shot -> {
-            if (mine == loadSeq) {
-                show(shot);
-            }
-        }, error -> {
-            if (mine == loadSeq) {
-                loadFailed(error);
-            }
-        });
+        newest(() -> snapshot(find), this::show, this::loadFailed);
     }
 
-    private <V> void run(Callable<V> work, Consumer<V> onSuccess) {
-        run(work, onSuccess, error -> prompts.error(this, error));
-    }
-
-    private <V> void run(Callable<V> work, Consumer<V> onSuccess, Consumer<Throwable> onFailure) {
+    /** A Qty cell being edited is committed first, so lines are never rebuilt under an open editor. */
+    @Override
+    void beforeWork() {
         finishEdit();
-        inFlight++;
-        updateButtons();
-        Background.run(work, value -> {
-            inFlight--;
-            try {
-                onSuccess.accept(value);
-            } finally {
-                finished();
-            }
-        }, error -> {
-            inFlight--;
-            try {
-                onFailure.accept(error);
-            } finally {
-                finished();
-            }
-        });
-    }
-
-    private void finished() {
-        updateButtons();
-        workFinished();
     }
 
     /** The newest load failed for good: nothing is left to select, and the save notice is not lost. */
@@ -475,19 +398,6 @@ class SalesPanel extends JPanel implements Reloadable {
         total.setText("Total: RM " + lines.total().toPlainString());
     }
 
-    /** Tells the user what is wrong and puts the cursor on the field. The typed values stay. */
-    private void reject(String field, String message) {
-        prompts.invalid(this, message);
-        Component bad = CatalogPanel.byName(this, field);
-        if (bad != null) {
-            bad.requestFocusInWindow();
-        }
-    }
-
-    private boolean idle() {
-        return inFlight == 0;
-    }
-
     /**
      * Commits the Qty cell being edited, through the same check as typing Enter. If the typed value is refused
      * (a message was shown) the editor is closed and the old value stays; returns false then. Called before any
@@ -533,7 +443,8 @@ class SalesPanel extends JPanel implements Reloadable {
         }
     }
 
-    private void updateButtons() {
+    @Override
+    void updateButtons() {
         boolean idle = idle();
         for (JButton button : List.of(find, clear, addLine, saveSale, reset)) {
             button.setEnabled(idle);

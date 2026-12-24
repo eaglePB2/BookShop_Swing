@@ -1,5 +1,11 @@
 package bookshop.ui;
 
+import static bookshop.ui.Ui.button;
+import static bookshop.ui.Ui.label;
+import static bookshop.ui.Ui.named;
+import static bookshop.ui.Ui.row;
+import static bookshop.ui.Ui.table;
+
 import bookshop.db.BookStore;
 import bookshop.db.CustomerStore;
 import bookshop.db.Days;
@@ -11,7 +17,6 @@ import bookshop.export.CsvFile;
 import bookshop.model.ValidationException;
 import java.awt.BorderLayout;
 import java.awt.Component;
-import java.awt.FlowLayout;
 import java.awt.Font;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -33,7 +38,7 @@ import javax.swing.JTable;
 import javax.swing.JTextField;
 
 /** The Reports tab: sales totals for a date range, the low stock list, and CSV export. */
-class ReportsPanel extends JPanel implements Reloadable {
+class ReportsPanel extends WorkPanel {
 
     /** Whole days, both included. */
     record Span(LocalDate from, LocalDate to) {
@@ -50,7 +55,6 @@ class ReportsPanel extends JPanel implements Reloadable {
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final DateTimeFormatter ISO_DAY = DateTimeFormatter.ISO_LOCAL_DATE;
 
-    Prompts prompts = Prompts.DIALOGS;
     FileChooser files = FileChooser.DIALOG;
 
     private final ReportStore reports;
@@ -71,17 +75,10 @@ class ReportsPanel extends JPanel implements Reloadable {
     private final RowsModel model = new RowsModel(HEADERS, TYPES);
     private final JTable table = new JTable(model);
 
-    /** Counts loads started; only the newest answer is shown. Event thread only. */
-    private int loadSeq;
-    /** Work started and not yet finished; the panel is busy while it is above 0. Event thread only. */
-    private int inFlight;
-
     ReportsPanel(ReportStore reports, BookStore books, CustomerStore customers) {
-        super(new BorderLayout(0, 8));
         this.reports = reports;
         this.books = books;
         this.customers = customers;
-        setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
         add(totalsSection(), BorderLayout.NORTH);
         add(lowStockSection(), BorderLayout.CENTER);
         add(exportSection(), BorderLayout.SOUTH);
@@ -90,32 +87,6 @@ class ReportsPanel extends JPanel implements Reloadable {
     }
 
     // ---- layout
-
-    private static <C extends Component> C named(C component, String name) {
-        component.setName(name);
-        return component;
-    }
-
-    private static JButton button(String text, String name, char mnemonic) {
-        JButton button = named(new JButton(text), name);
-        button.setMnemonic(mnemonic);
-        return button;
-    }
-
-    private static JLabel label(String text, char mnemonic, Component target) {
-        JLabel label = new JLabel(text);
-        label.setDisplayedMnemonic(mnemonic);
-        label.setLabelFor(target);
-        return label;
-    }
-
-    private static JPanel row(Component... parts) {
-        JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
-        for (Component part : parts) {
-            row.add(part);
-        }
-        return row;
-    }
 
     private static JPanel section(String title, boolean stacked) {
         JPanel box = new JPanel();
@@ -136,14 +107,8 @@ class ReportsPanel extends JPanel implements Reloadable {
     }
 
     private JPanel lowStockSection() {
-        table.setName("table");
+        table(table, "table", 120, 300, 200, 140, 60);
         table.setAutoCreateRowSorter(true);
-        table.setFillsViewportHeight(true);
-        table.setRowHeight(22);
-        int[] widths = {120, 300, 200, 140, 60};
-        for (int i = 0; i < widths.length; i++) {
-            table.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
-        }
         JPanel top = new JPanel();
         top.setLayout(new BoxLayout(top, BoxLayout.Y_AXIS));
         top.add(row(label("Show books with stock at or below", 'L', limit), limit));
@@ -172,10 +137,6 @@ class ReportsPanel extends JPanel implements Reloadable {
 
     // ---- loading
 
-    /** Called on the event thread when any piece of work has ended, shown or not. Tests use it to know when. */
-    void workFinished() {
-    }
-
     /** Runs off the event thread. */
     Snapshot snapshot(Query query) throws SQLException {
         return new Snapshot(reports.totals(query.span().from(), query.span().to()),
@@ -195,13 +156,13 @@ class ReportsPanel extends JPanel implements Reloadable {
 
     /** Show or Enter: nothing while busy; otherwise explain what is wrong with the typed text, otherwise reload. */
     private void ask() {
-        if (inFlight > 0) {
+        if (!idle()) {
             return;
         }
         try {
             query();
         } catch (ValidationException e) {
-            reject(e);
+            reject(e.field(), e.getMessage());
             return;
         }
         reload();
@@ -216,16 +177,7 @@ class ReportsPanel extends JPanel implements Reloadable {
         } catch (ValidationException e) {
             return;
         }
-        int mine = ++loadSeq;
-        run(() -> snapshot(query), shot -> {
-            if (mine == loadSeq) {
-                show(shot);
-            }
-        }, error -> {
-            if (mine == loadSeq) {
-                prompts.error(this, error);
-            }
-        });
+        newest(() -> snapshot(query), this::show, error -> prompts.error(this, error));
     }
 
     private void show(Snapshot shot) {
@@ -237,33 +189,9 @@ class ReportsPanel extends JPanel implements Reloadable {
         empty.setText(shot.low().isEmpty() ? "No books at or below " + shot.limit() + "." : " ");
     }
 
-    private <V> void run(Callable<V> work, Consumer<V> onSuccess, Consumer<Throwable> onFailure) {
-        inFlight++;
-        updateButtons();
-        Background.run(work, value -> {
-            inFlight--;
-            try {
-                onSuccess.accept(value);
-            } finally {
-                finished();
-            }
-        }, error -> {
-            inFlight--;
-            try {
-                onFailure.accept(error);
-            } finally {
-                finished();
-            }
-        });
-    }
-
-    private void finished() {
-        updateButtons();
-        workFinished();
-    }
-
-    private void updateButtons() {
-        boolean idle = inFlight == 0;
+    @Override
+    void updateButtons() {
+        boolean idle = idle();
         for (Component part : List.of(show, exportBooks, exportCustomers, exportSales)) {
             part.setEnabled(idle);
         }
@@ -284,7 +212,7 @@ class ReportsPanel extends JPanel implements Reloadable {
         try {
             days = span();
         } catch (ValidationException e) {
-            reject(e);
+            reject(e.field(), e.getMessage());
             return;
         }
         String name = CsvFile.withCsvExtension(
@@ -297,8 +225,7 @@ class ReportsPanel extends JPanel implements Reloadable {
      * chain: every way out of it calls {@link #end}.
      */
     private void export(String what, String suggested, Callable<CsvExport.Table> read) {
-        inFlight++;
-        updateButtons();
+        begin();
         chain(read, table -> {
             if (table.rows().isEmpty()) {
                 prompts.info(this, "There are no " + what + " to export.");
@@ -354,19 +281,5 @@ class ReportsPanel extends JPanel implements Reloadable {
                 end();
             }
         });
-    }
-
-    private void end() {
-        inFlight--;
-        finished();
-    }
-
-    /** Tells the user what is wrong and puts the cursor on the field. The typed text stays. */
-    private void reject(ValidationException e) {
-        prompts.invalid(this, e.getMessage());
-        Component bad = CatalogPanel.byName(this, e.field());
-        if (bad != null) {
-            bad.requestFocusInWindow();
-        }
     }
 }
