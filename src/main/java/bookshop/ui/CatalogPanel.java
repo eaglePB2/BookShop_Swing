@@ -44,6 +44,9 @@ abstract class CatalogPanel<T> extends JPanel {
     /** Work started and not yet finished; the panel is busy while it is above 0. Event thread only. */
     private int inFlight;
     private boolean filling;
+    /** A row asked for by a save, to select once a load shows it; survives loads that a newer load replaces. */
+    private Integer pendingId;
+    private boolean pendingRefill;
 
     CatalogPanel(String searchLabel, RowsModel model, int... widths) {
         super(new BorderLayout(0, 8));
@@ -122,19 +125,24 @@ abstract class CatalogPanel<T> extends JPanel {
 
     /** Refreshes the table from the current search text and keeps the row being edited selected. */
     public final void reload() {
-        load(editing == null ? null : idOf(editing), false);
+        load(null, false);
     }
 
     /**
-     * Reloads, then selects the row with this ID; {@code refill} also copies it into the form.
-     * A newer load makes this one's answer (or failure) obsolete: it is dropped, never shown.
+     * Reloads, then selects the row with this ID; {@code refill} also copies it into the form. With a null ID
+     * the row being edited stays selected. A newer load makes this one's answer (or failure) obsolete: it is
+     * dropped, never shown, but the row it was asked to select is still selected by the load that replaces it.
      */
     final void load(Integer selectId, boolean refill) {
+        if (selectId != null) {
+            pendingId = selectId;
+            pendingRefill = refill;
+        }
         String text = search.getText();
         int mine = ++loadSeq;
         run(() -> rows(text), found -> {
             if (mine == loadSeq) {
-                show(found, selectId, refill);
+                show(found);
             }
         }, error -> {
             if (mine == loadSeq) {
@@ -195,7 +203,10 @@ abstract class CatalogPanel<T> extends JPanel {
 
     // ---- internals
 
-    private void show(List<T> found, Integer selectId, boolean refill) {
+    private void show(List<T> found) {
+        Integer selectId = pendingId != null ? pendingId : editing == null ? null : idOf(editing);
+        boolean refill = pendingId != null && pendingRefill;
+        pendingId = null;
         items = found;
         filling = true;
         model.setRows(found.stream().map(this::cells).toList());
@@ -235,6 +246,7 @@ abstract class CatalogPanel<T> extends JPanel {
         int view = table.getSelectedRow();
         if (view >= 0) {
             T item = items.get(table.convertRowIndexToModel(view));
+            pendingId = null;
             if (editing == null || idOf(editing) != idOf(item)) {
                 editing = item;
                 fill(item);
@@ -245,6 +257,7 @@ abstract class CatalogPanel<T> extends JPanel {
     }
 
     private void newRecord() {
+        pendingId = null;
         filling = true;
         table.clearSelection();
         filling = false;

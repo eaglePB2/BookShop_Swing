@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import javax.swing.JLabel;
 import javax.swing.JTabbedPane;
+import javax.swing.JTable;
 import javax.swing.JTextField;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -47,9 +49,33 @@ class OverlappingLoadsTest {
         panel.awaitStarted("new");
         panel.awaitFinished();
 
+        assertEquals(1, Swing.rows(panel));
         assertEquals("new", Swing.cell(panel, 0, 0));
+
+        // The older answer arrives last and must not replace the newer one.
         panel.release("old");
         panel.awaitFinished();
+        assertEquals(1, Swing.rows(panel));
+        assertEquals("new", Swing.cell(panel, 0, 0));
+        assertEquals("new", Swing.text(panel, "search"));
+    }
+
+    @Test
+    void aSavedRowIsStillSelectedWhenANewerLoadReplacesTheLoadThatWasToSelectIt() throws InterruptedException {
+        Swing.type(panel, "search", "x");
+        panel.hold("x");
+        // What a save does once the record is stored: reload and select it. The row "y" is the one it names.
+        Swing.onEdt(() -> panel.load("y".hashCode(), true));
+        panel.awaitStarted("x");
+
+        enter(panel, "y");
+        panel.awaitStarted("y");
+        panel.awaitFinished();
+        panel.release("x");
+        panel.awaitFinished();
+
+        assertEquals("Editing y", Swing.onEdt(() -> Swing.find(panel, "mode", JLabel.class).getText()));
+        assertEquals(0, Swing.onEdt(() -> Swing.find(panel, "table", JTable.class).getSelectedRow()));
     }
 
     @Test
