@@ -26,5 +26,6 @@ final class MainFrame extends JFrame {
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setSize(1000, 650);
         setLocationRelativeTo(null);
+        ScreenChange.relayout(this);
     }
 }
