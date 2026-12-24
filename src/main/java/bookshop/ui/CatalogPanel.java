@@ -22,7 +22,7 @@ import javax.swing.ListSelectionModel;
  * What the Books and Customers tabs share: search row, sortable table, mode heading, buttons and the
  * rule that nothing can be clicked while the database is busy. The subclass supplies the form and the data.
  */
-abstract class CatalogPanel<T> extends JPanel {
+abstract class CatalogPanel<T> extends JPanel implements Reloadable {
 
     Prompts prompts = Prompts.DIALOGS;
     /** The row being edited, or null when adding. */
@@ -124,6 +124,7 @@ abstract class CatalogPanel<T> extends JPanel {
     }
 
     /** Refreshes the table from the current search text and keeps the row being edited selected. */
+    @Override
     public final void reload() {
         load(null, false);
     }

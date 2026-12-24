@@ -107,6 +107,15 @@ final class Swing {
         return onEdt(() -> find(panel, "table", JTable.class).getRowCount());
     }
 
+    /** A cell of another table of the panel, by its component name (for example "lines"). */
+    static Object cell(Container panel, String table, int viewRow, int column) {
+        return onEdt(() -> find(panel, table, JTable.class).getValueAt(viewRow, column));
+    }
+
+    static int rows(Container panel, String table) {
+        return onEdt(() -> find(panel, table, JTable.class).getRowCount());
+    }
+
     static boolean enabled(Container panel, String name) {
         return onEdt(() -> find(panel, name, AbstractButton.class).isEnabled());
     }

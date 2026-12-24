@@ -6,6 +6,7 @@ import bookshop.db.Database;
 import bookshop.db.TestDatabase;
 import bookshop.model.BookInput;
 import bookshop.model.CustomerInput;
+import bookshop.model.SaleLineInput;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -13,6 +14,8 @@ import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 import javax.imageio.ImageIO;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
@@ -84,5 +87,53 @@ class PanelSnapshots {
         paint(panel, "p2-customers.png");
         Swing.selectRow(panel, 1);
         paint(panel, "p2-customers-editing.png");
+    }
+
+    @Test
+    void sales() throws Exception {
+        SalesFixture f = new SalesFixture();
+        SalesPanel panel = f.panel(new FakePrompts());
+        paintSales(panel, "p3-sales-empty.png");
+        seedSales(f);
+        Swing.onEdt(panel::reload);
+        Swing.settle(panel);
+        paintSales(panel, "p3-sales.png");
+        Swing.type(panel, "customerFilter", "Aiman");
+        for (String isbn : List.of("9780000000011", "9780000000028", "9780000000035")) {
+            Swing.type(panel, "bookFilter", isbn);
+            Swing.type(panel, "quantity", "2");
+            Swing.click(panel, "addLine");
+        }
+        TestDatabase.execute(f.database, "UPDATE book SET stock = 1 WHERE isbn = '9780000000035'");
+        Swing.click(panel, "find");
+        paintSales(panel, "p3-sales-new-sale.png");
+    }
+
+    private static void seedSales(SalesFixture f) throws SQLException {
+        TestDatabase.execute(f.database, "UPDATE book SET stock = 100");
+        int third = f.books.add(new BookInput("9780000000035", "The Remarkably Long and Winding Title of a Very "
+                + "Thorough Book About Everything", "Aiman Test", f.books.categories().get(0).id(), 2001,
+                new BigDecimal("1234.50"), 50));
+        int longName = f.customers.add(new CustomerInput(
+                "Siti Binti Example Who Has an Exceptionally Long Name for the Layout Check", "014", ""));
+        for (int i = 1; i <= 16; i++) {
+            List<SaleLineInput> lines = new ArrayList<>(List.of(new SaleLineInput(f.bookA, 1, new BigDecimal("10.50"))));
+            if (i % 5 == 0) {
+                lines.add(new SaleLineInput(third, 1, new BigDecimal("1234.50")));
+                lines.add(new SaleLineInput(f.bookB, 2, new BigDecimal("3.00")));
+            }
+            int id = f.sales.save(i % 4 == 0 ? longName : 1 + i % 2, f.staff.id(), lines);
+            if (i % 6 == 0) {
+                f.sales.voidSale(id);
+            }
+        }
+    }
+
+    private static void paintSales(SalesPanel panel, String file) throws IOException {
+        Swing.onEdt(() -> {
+            JTable lines = Swing.find(panel, "lines", JTable.class);
+            ((JScrollPane) lines.getParent().getParent()).setColumnHeaderView(lines.getTableHeader());
+        });
+        paint(panel, file);
     }
 }
