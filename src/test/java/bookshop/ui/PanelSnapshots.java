@@ -3,6 +3,7 @@ package bookshop.ui;
 import bookshop.db.BookStore;
 import bookshop.db.CustomerStore;
 import bookshop.db.Database;
+import bookshop.db.ReportStore;
 import bookshop.db.TestDatabase;
 import bookshop.model.BookInput;
 import bookshop.model.CustomerInput;
@@ -29,13 +30,17 @@ class PanelSnapshots {
     private static final Path OUT = Path.of("docs", "qa");
 
     private static void paint(JPanel panel, String file) throws IOException {
+        paint(panel, file, 1000, 600);
+    }
+
+    private static void paint(JPanel panel, String file, int width, int height) throws IOException {
         Files.createDirectories(OUT);
-        BufferedImage image = new BufferedImage(1000, 600, BufferedImage.TYPE_INT_RGB);
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
         Swing.onEdt(() -> {
             // A window does this when it shows the table; without one the header would be missing.
             JTable table = Swing.find(panel, "table", JTable.class);
             ((JScrollPane) table.getParent().getParent()).setColumnHeaderView(table.getTableHeader());
-            panel.setSize(1000, 600);
+            panel.setSize(width, height);
             Swing.layoutAll(panel);
             Graphics2D g = image.createGraphics();
             panel.paint(g);
@@ -111,6 +116,39 @@ class PanelSnapshots {
         paint(panel, "p3b-customers-saved-number.png");
         Swing.selectRow(panel, 2);
         paint(panel, "p3b-customers-old-value.png");
+    }
+
+    @Test
+    void reports() throws Exception {
+        String previous = UIManager.getLookAndFeel().getClass().getName();
+        UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
+        try {
+            paintReports();
+        } finally {
+            UIManager.setLookAndFeel(previous);
+        }
+    }
+
+    private void paintReports() throws Exception {
+        SalesFixture f = new SalesFixture();
+        TestDatabase.execute(f.database, "UPDATE book SET stock = 50");
+        ReportsPanel panel = Swing.onEdt(() -> new ReportsPanel(new ReportStore(f.database), f.books, f.customers));
+        Swing.onEdt(panel::reload);
+        Swing.settle(panel);
+        paint(panel, "p4-reports-empty.png");
+        f.books.add(new BookInput("9780000000035", "The Remarkably Long and Winding Title of a Very Thorough Book "
+                + "About Everything", "Siti Example, Aiman Test, and the Whole Example Editorial Team",
+                f.books.categories().get(0).id(), 2001, new BigDecimal("1234.50"), 0));
+        f.books.add(new BookInput("9780000000042", "\u4e2d\u6587\u4e66\u540d\u7684\u4f8b\u5b50", "\u738b\u5c0f\u660e",
+                f.books.categories().get(0).id(), 2005, new BigDecimal("25.00"), 2));
+        TestDatabase.execute(f.database, "UPDATE book SET stock = 4 WHERE isbn = '9780000000011'");
+        int sale = f.sales.save(1, f.staff.id(), List.of(new SaleLineInput(f.bookA, 3, new BigDecimal("10.50")),
+                new SaleLineInput(f.bookB, 2, new BigDecimal("3.00"))));
+        f.sales.voidSale(f.sales.save(2, f.staff.id(), List.of(new SaleLineInput(f.bookB, 1, new BigDecimal("3.00")))));
+        Swing.onEdt(panel::reload);
+        Swing.settle(panel);
+        paint(panel, "p4-reports.png");
+        paint(panel, "p4-reports-narrow.png", 800, 500);
     }
 
     @Test

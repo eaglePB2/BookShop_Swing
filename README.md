@@ -14,6 +14,23 @@ Use only letters, digits and `. _ - ~ @ = , : !`, without quotes, spaces or comm
 The first start creates the tables, imports the sample books and asks you to create the staff account.
 There is no default login.
 
+## Using the app
+Log in, then use the four tabs.
+
+- **Sales:** search sales by customer name, customer ID or date. To enter a sale, choose a customer, add books and quantities, check the total and save. Select a sale and choose Void to cancel it; the books go back into stock. To correct a sale, void it and enter it again.
+- **Customers:** add, edit or remove customers (removed ones are hidden, their old sales stay). Phone numbers use a country picker and digits only.
+- **Books:** add, edit or remove books; search by ISBN, title or author.
+- **Reports:** sales totals for a range of dates (dd/MM/yyyy, both days included, voided sales not counted) and a list of books that are low on stock. Press Show or Enter to update both.
+
+### Export to CSV
+On Reports, "Export books...", "Export customers..." and "Export sales..." save a CSV file you can open in Excel.
+
+- Books and customers: the active ones. Sales: every book sold in the chosen From and To dates, voided sales included (see the Status column).
+- The file is UTF-8 with a BOM, so Excel shows Chinese correctly.
+- A cell starting with `=`, `+`, `-` or `@` gets a leading apostrophe so Excel does not run it as a formula. Stored phone numbers are left as they are.
+- Excel may show long ISBNs in short form such as 9.78E+12 until the column is formatted as a number or text. The file itself holds the ISBN as it is.
+- A file that is open in Excel cannot be replaced: close it first.
+
 ## Build a runnable package
     ./mvnw package -DskipTests
     java -jar target/bookshop.jar

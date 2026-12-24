@@ -9,6 +9,7 @@ final class FakePrompts implements Prompts {
 
     final List<String> questions = new ArrayList<>();
     final List<String> problems = new ArrayList<>();
+    final List<String> infos = new ArrayList<>();
     final List<Throwable> errors = new ArrayList<>();
     boolean answer = true;
 
@@ -21,6 +22,11 @@ final class FakePrompts implements Prompts {
     @Override
     public void invalid(Component parent, String message) {
         problems.add(message);
+    }
+
+    @Override
+    public void info(Component parent, String message) {
+        infos.add(message);
     }
 
     @Override

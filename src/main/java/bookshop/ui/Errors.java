@@ -1,5 +1,6 @@
 package bookshop.ui;
 
+import bookshop.export.CsvWriteException;
 import java.awt.Component;
 import java.sql.SQLException;
 import javax.swing.JOptionPane;
@@ -16,6 +17,9 @@ final class Errors {
     }
 
     static String message(Throwable error) {
+        if (error instanceof CsvWriteException) {
+            return error.getMessage();
+        }
         String state = error instanceof SQLException sql ? String.valueOf(sql.getSQLState()) : "";
         if (state.startsWith("08")) {
             return """

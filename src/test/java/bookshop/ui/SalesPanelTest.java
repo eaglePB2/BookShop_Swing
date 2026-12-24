@@ -185,7 +185,8 @@ class SalesPanelTest {
     void anUnfinishedSaleSurvivesATabChangeAndIsFlaggedIfItsBookIsRemoved() throws SQLException {
         BooksPanel books = Swing.onEdt(() -> new BooksPanel(fixture.books));
         books.prompts = prompts;
-        JTabbedPane tabs = Swing.onEdt(() -> new MainTabs(panel, new CustomersPanel(fixture.customers), books));
+        JTabbedPane tabs = Swing.onEdt(() -> new MainTabs(panel, new CustomersPanel(fixture.customers), books,
+                new ReportsPanel(new bookshop.db.ReportStore(fixture.database), fixture.books, fixture.customers)));
         chooseCustomer();
         add(A, "2");
 
@@ -212,7 +213,8 @@ class SalesPanelTest {
     @Test
     void theBooksTabShowsTheStockLeftAfterASale() throws SQLException {
         BooksPanel books = Swing.onEdt(() -> new BooksPanel(fixture.books));
-        JTabbedPane tabs = Swing.onEdt(() -> new MainTabs(panel, new CustomersPanel(fixture.customers), books));
+        JTabbedPane tabs = Swing.onEdt(() -> new MainTabs(panel, new CustomersPanel(fixture.customers), books,
+                new ReportsPanel(new bookshop.db.ReportStore(fixture.database), fixture.books, fixture.customers)));
         makeSale();
 
         Swing.onEdt(() -> tabs.setSelectedComponent(books));
@@ -281,7 +283,8 @@ class SalesPanelTest {
     void aBadSearchIsExplainedWhenAskedAndNotRepeatedByTabChanges() throws Exception {
         BooksPanel books = Swing.onEdt(() -> new BooksPanel(fixture.books));
         books.prompts = prompts;
-        JTabbedPane tabs = Swing.onEdt(() -> new MainTabs(panel, new CustomersPanel(fixture.customers), books));
+        JTabbedPane tabs = Swing.onEdt(() -> new MainTabs(panel, new CustomersPanel(fixture.customers), books,
+                new ReportsPanel(new bookshop.db.ReportStore(fixture.database), fixture.books, fixture.customers)));
         useDateSearch();
         Swing.search(panel, "yesterday");
         assertEquals(1, prompts.problems.size());

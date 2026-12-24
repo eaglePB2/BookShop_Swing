@@ -136,7 +136,7 @@ class OverlappingLoadsTest {
     @Test
     void changingTabWhileBusyReloadsWithTheNewestTextAndKeepsItsAnswer() throws InterruptedException {
         GatedPanel books = Swing.onEdt(GatedPanel::new);
-        JTabbedPane tabs = Swing.onEdt(() -> new MainTabs(new javax.swing.JPanel(), panel, books));
+        JTabbedPane tabs = Swing.onEdt(() -> new MainTabs(new javax.swing.JPanel(), panel, books, new ReportsPanel(null, null, null)));
         books.hold("old");
         books.hold("new");
         enter(books, "old");

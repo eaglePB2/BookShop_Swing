@@ -11,6 +11,9 @@ interface Prompts {
     /** Something the user typed or chose is not acceptable. */
     void invalid(Component parent, String message);
 
+    /** Something finished that the user should know about, with no wrong input behind it. */
+    void info(Component parent, String message);
+
     void error(Component parent, Throwable error);
 
     Prompts DIALOGS = new Prompts() {
@@ -23,6 +26,11 @@ interface Prompts {
         @Override
         public void invalid(Component parent, String message) {
             JOptionPane.showMessageDialog(parent, message, "Bookshop", JOptionPane.WARNING_MESSAGE);
+        }
+
+        @Override
+        public void info(Component parent, String message) {
+            JOptionPane.showMessageDialog(parent, message, "Bookshop", JOptionPane.INFORMATION_MESSAGE);
         }
 
         @Override
