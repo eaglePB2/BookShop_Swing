@@ -1,0 +1,88 @@
+package bookshop.ui;
+
+import bookshop.db.BookStore;
+import bookshop.db.CustomerStore;
+import bookshop.db.Database;
+import bookshop.db.TestDatabase;
+import bookshop.model.BookInput;
+import bookshop.model.CustomerInput;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.SQLException;
+import javax.imageio.ImageIO;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTable;
+import org.junit.jupiter.api.Test;
+
+/** Paints each panel to docs/qa/*.png (git-ignored) so the layout can be looked at without a screen. */
+class PanelSnapshots {
+
+    private static final Path OUT = Path.of("docs", "qa");
+
+    private static void paint(JPanel panel, String file) throws IOException {
+        Files.createDirectories(OUT);
+        BufferedImage image = new BufferedImage(1000, 600, BufferedImage.TYPE_INT_RGB);
+        Swing.onEdt(() -> {
+            // A window does this when it shows the table; without one the header would be missing.
+            JTable table = Swing.find(panel, "table", JTable.class);
+            ((JScrollPane) table.getParent().getParent()).setColumnHeaderView(table.getTableHeader());
+            panel.setSize(1000, 600);
+            Swing.layoutAll(panel);
+            Graphics2D g = image.createGraphics();
+            panel.paint(g);
+            g.dispose();
+        });
+        ImageIO.write(image, "png", OUT.resolve(file).toFile());
+    }
+
+    @Test
+    void books() throws Exception {
+        Database database = TestDatabase.fresh();
+        TestDatabase.execute(database, "INSERT INTO category (name) VALUES ('Fiction'), ('Science'), "
+                + "('Children''s Picture Books and Illustrated Stories')");
+        BookStore store = new BookStore(database);
+        BooksPanel panel = Swing.onEdt(() -> new BooksPanel(store));
+        paint(panel, "p2-books-empty.png");
+        for (int i = 1; i <= 15; i++) {
+            store.add(book(i, store));
+        }
+        Swing.onEdt(panel::reload);
+        Swing.settle(panel);
+        paint(panel, "p2-books.png");
+        Swing.selectRow(panel, 2);
+        paint(panel, "p2-books-editing.png");
+    }
+
+    private static BookInput book(int i, BookStore store) throws SQLException {
+        String title = i == 3 ? "The Remarkably Long and Winding Title of a Very Thorough Book About Everything"
+                : "Sample Book " + i;
+        String author = i == 4 ? "Siti Example, Aiman Test, and the Whole Example Editorial Team" : "Aiman Test";
+        BigDecimal price = i == 5 ? new BigDecimal("1234.50") : new BigDecimal(i * 7 + ".90");
+        int category = store.categories().get(i % 3).id();
+        return new BookInput("97800000000" + (10 + i), title, author, category, 1990 + i, price, i * 13 % 60);
+    }
+
+    @Test
+    void customers() throws Exception {
+        Database database = TestDatabase.fresh();
+        CustomerStore store = new CustomerStore(database);
+        CustomersPanel panel = Swing.onEdt(() -> new CustomersPanel(store));
+        paint(panel, "p2-customers-empty.png");
+        for (int i = 1; i <= 15; i++) {
+            String notes = i == 2 ? "Prefers email.\nOrders science titles every month and asks for the "
+                    + "newest editions before they reach the shelf; please call when they arrive." : "";
+            store.add(new CustomerInput(i % 2 == 0 ? "Siti Example " + i : "Aiman Test " + i,
+                    "012-34567" + (10 + i), notes));
+        }
+        Swing.onEdt(panel::reload);
+        Swing.settle(panel);
+        paint(panel, "p2-customers.png");
+        Swing.selectRow(panel, 1);
+        paint(panel, "p2-customers-editing.png");
+    }
+}

@@ -1,0 +1,33 @@
+package bookshop.ui;
+
+import java.awt.Component;
+import javax.swing.JOptionPane;
+
+/** Every question or message a panel puts to the user. Tests swap this for one that does not open dialogs. */
+interface Prompts {
+
+    boolean confirm(Component parent, String message);
+
+    /** Something the user typed or chose is not acceptable. */
+    void invalid(Component parent, String message);
+
+    void error(Component parent, Throwable error);
+
+    Prompts DIALOGS = new Prompts() {
+        @Override
+        public boolean confirm(Component parent, String message) {
+            return JOptionPane.showConfirmDialog(parent, message, "Bookshop", JOptionPane.YES_NO_OPTION,
+                    JOptionPane.QUESTION_MESSAGE) == JOptionPane.YES_OPTION;
+        }
+
+        @Override
+        public void invalid(Component parent, String message) {
+            JOptionPane.showMessageDialog(parent, message, "Bookshop", JOptionPane.WARNING_MESSAGE);
+        }
+
+        @Override
+        public void error(Component parent, Throwable error) {
+            Errors.show(parent, error);
+        }
+    };
+}

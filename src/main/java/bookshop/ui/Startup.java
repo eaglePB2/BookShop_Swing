@@ -17,7 +17,7 @@ import javax.swing.UnsupportedLookAndFeelException;
 /** Prepares the database, then shows the login and the main window. */
 public final class Startup {
 
-    private record Ready(StaffStore store, ImportReport report, boolean firstRun) {
+    private record Ready(Database database, StaffStore store, ImportReport report, boolean firstRun) {
     }
 
     private Startup() {
@@ -45,7 +45,7 @@ public final class Startup {
         database.applySchema();
         ImportReport report = Importer.importIfEmpty(database);
         StaffStore store = new StaffStore(database);
-        return new Ready(store, report, !store.hasStaff());
+        return new Ready(database, store, report, !store.hasStaff());
     }
 
     private static void open(Ready ready) {
@@ -53,7 +53,7 @@ public final class Startup {
         Image icon = new ImageIcon(Objects.requireNonNull(
                 Startup.class.getResource("/image/Iconlogo.png"))).getImage();
         LoginDialog.ask(ready.store(), ready.firstRun(), icon)
-                .ifPresentOrElse(staff -> new MainFrame(staff, icon).setVisible(true), () -> System.exit(0));
+                .ifPresentOrElse(staff -> new MainFrame(staff, icon, ready.database()).setVisible(true), () -> System.exit(0));
     }
 
     private static void showProblems(ImportReport report) {

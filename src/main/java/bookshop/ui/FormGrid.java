@@ -1,0 +1,43 @@
+package bookshop.ui;
+
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
+import javax.swing.JComponent;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+
+/** Lays out labelled fields in a grid; each field takes two columns (label, field) plus any span. */
+final class FormGrid {
+
+    final JPanel panel = new JPanel(new GridBagLayout());
+    private int row;
+
+    /** {@code text} marks its mnemonic with a leading '&', e.g. "&Title". A scroll pane grows with the window. */
+    void field(int column, String text, JComponent field, int span) {
+        int mark = text.indexOf('&');
+        JLabel label = new JLabel(text.replace("&", ""));
+        label.setDisplayedMnemonic(text.charAt(mark + 1));
+        label.setDisplayedMnemonicIndex(mark);
+        boolean grows = field instanceof JScrollPane;
+        label.setLabelFor(grows ? ((JScrollPane) field).getViewport().getView() : field);
+
+        GridBagConstraints c = new GridBagConstraints();
+        c.gridy = row;
+        c.gridx = column;
+        c.insets = new Insets(3, 6, 3, 6);
+        c.anchor = grows ? GridBagConstraints.NORTHEAST : GridBagConstraints.EAST;
+        panel.add(label, c);
+        c.gridx = column + 1;
+        c.gridwidth = span;
+        c.weightx = 1;
+        c.weighty = grows ? 1 : 0;
+        c.fill = grows ? GridBagConstraints.BOTH : GridBagConstraints.HORIZONTAL;
+        panel.add(field, c);
+    }
+
+    void nextRow() {
+        row++;
+    }
+}
