@@ -5,6 +5,7 @@ Maven is not needed: `mvnw` downloads it on first use. Run all commands in this 
 
 ## Setup (once)
 Copy `.env.example` to `.env` and replace `change-me` with a password of your own.
+Use only letters, digits and `. _ - ~ @ = , : !`, without quotes, spaces or comments on the same line.
 
 ## Start
     docker compose up -d --wait
@@ -33,8 +34,15 @@ Close the window, then:
 
     docker compose down
 
-The data stays in the `bookshop_pgdata` volume. `docker compose down -v` deletes it.
+The data stays in the `bookshop_pgdata` volume.
+**Deleting that volume (`docker compose down -v`) destroys all data: books, customers, sales and accounts.**
 
 ## Password problems
 PostgreSQL stores the password when the volume is first created, so editing `.env` later does not change it.
-Put the old password back, or delete the data with `docker compose down -v` and start again.
+To set the database password to the one now in `.env`, keeping all data:
+
+    docker compose up -d --wait
+    docker compose exec db psql -U bookshop -d bookshop -c "\password"
+
+Type the `.env` password twice. This connects from inside the container, so the old password is not needed.
+If you changed `POSTGRES_USER` or `POSTGRES_DB` in `.env`, put the original values back and use them above.
