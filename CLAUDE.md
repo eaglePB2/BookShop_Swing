@@ -23,5 +23,6 @@ The contract for the rebuild is `docs/SPEC.md`; read it before changing anything
 | `P3` | `SALES` | Sales tab and stock |
 | `P3B` | `PHONE` | Customer phone numbers |
 | `P4` | `REPORTS` | Reports and CSV export |
+| `P5` | `LAYOUT` | Matching tables and shared panel code |
 
 The 4-parameter limit does not apply to data records, or to methods whose signature Java or Swing fixes (the PO accepted both).

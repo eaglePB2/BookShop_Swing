@@ -6,7 +6,9 @@ import bookshop.model.Customer;
 import bookshop.model.CustomerInput;
 import bookshop.model.Phone;
 import bookshop.model.ValidationException;
+import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Dimension;
 import java.awt.GridLayout;
 import java.sql.SQLException;
 import java.util.List;
@@ -50,10 +52,10 @@ final class CustomersPanel extends CatalogPanel<Customer> {
         oldPhone.add(oldValue);
         oldPhone.add(oldHelp);
         oldPhone.setVisible(false);
-        form.note(2, oldPhone, 1);
+        form.note(2, oldNoteSlot(), 1);
         form.nextRow();
         form.field(0, "N&otes", new JScrollPane(notes), 3);
-        setForm(form.panel);
+        setForm(form.build());
     }
 
     @Override
@@ -93,6 +95,19 @@ final class CustomersPanel extends CatalogPanel<Customer> {
         oldValue.setText(value == null ? "" : "Old phone value: " + value);
         oldPhone.setVisible(value != null);
         oldPhone.revalidate();
+    }
+
+    /** Holds the note and always asks for the room of its two lines, shown or not, so the form never changes height. */
+    private JPanel oldNoteSlot() {
+        JPanel slot = new JPanel(new BorderLayout()) {
+            @Override
+            public Dimension getPreferredSize() {
+                Dimension line = oldHelp.getPreferredSize();
+                return new Dimension(line.width, 2 * line.height);
+            }
+        };
+        slot.add(oldPhone, BorderLayout.NORTH);
+        return slot;
     }
 
     @Override

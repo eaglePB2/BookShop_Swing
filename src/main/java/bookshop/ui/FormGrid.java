@@ -11,8 +11,9 @@ import javax.swing.JScrollPane;
 /** Lays out labelled fields in a grid; each field takes two columns (label, field) plus any span. */
 final class FormGrid {
 
-    final JPanel panel = new JPanel(new GridBagLayout());
+    private final JPanel panel = new JPanel(new GridBagLayout());
     private int row;
+    private boolean grows;
 
     /** {@code text} marks its mnemonic with a leading '&', e.g. "&Title". A scroll pane grows with the window. */
     void field(int column, String text, JComponent field, int span) {
@@ -21,6 +22,7 @@ final class FormGrid {
         label.setDisplayedMnemonic(text.charAt(mark + 1));
         label.setDisplayedMnemonicIndex(mark);
         boolean grows = field instanceof JScrollPane;
+        this.grows |= grows;
         label.setLabelFor(grows ? ((JScrollPane) field).getViewport().getView()
                 : field instanceof PhoneField phone ? phone.number : field);
 
@@ -51,5 +53,19 @@ final class FormGrid {
 
     void nextRow() {
         row++;
+    }
+
+    /**
+     * The finished form. Spare height goes to a field that grows; without one the rows stay together at the top
+     * (a grid with no weight would centre them).
+     */
+    JPanel build() {
+        if (!grows) {
+            GridBagConstraints c = new GridBagConstraints();
+            c.gridy = row + 1;
+            c.weighty = 1;
+            panel.add(new JPanel(), c);
+        }
+        return panel;
     }
 }

@@ -3,6 +3,7 @@ package bookshop.ui;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.util.List;
@@ -43,6 +44,9 @@ abstract class CatalogPanel<T> extends JPanel implements Reloadable {
     private int loadSeq;
     /** Work started and not yet finished; the panel is busy while it is above 0. Event thread only. */
     private int inFlight;
+    private FormArea formArea;
+    /** The panels whose forms share one height; just this one until {@link #matchFormHeights} says otherwise. */
+    private CatalogPanel<?>[] peers = {this};
     private boolean filling;
     /** A row asked for by a save, to select once a load shows it; survives loads that a newer load replaces. */
     private Integer pendingId;
@@ -119,8 +123,40 @@ abstract class CatalogPanel<T> extends JPanel implements Reloadable {
     // ---- for the subclass
 
     final void setForm(JComponent form) {
-        south.add(form, BorderLayout.CENTER);
+        formArea = new FormArea(form);
+        south.add(formArea, BorderLayout.CENTER);
         newRecord();
+    }
+
+    /** Makes these panels give their forms one height, the tallest of them; the panels do not know each other. */
+    static void matchFormHeights(CatalogPanel<?>... panels) {
+        for (CatalogPanel<?> panel : panels) {
+            panel.peers = panels;
+        }
+    }
+
+    /** The form, as tall as the tallest form among the peers. Asked fresh at every layout, so scale changes count. */
+    private final class FormArea extends JPanel {
+        private final JComponent form;
+
+        FormArea(JComponent form) {
+            super(new BorderLayout());
+            this.form = form;
+            add(form);
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            int height = 0;
+            for (CatalogPanel<?> peer : peers) {
+                height = Math.max(height, peer.formHeight());
+            }
+            return new Dimension(form.getPreferredSize().width, height);
+        }
+    }
+
+    private int formHeight() {
+        return formArea == null ? 0 : formArea.form.getPreferredSize().height;
     }
 
     /** Refreshes the table from the current search text and keeps the row being edited selected. */

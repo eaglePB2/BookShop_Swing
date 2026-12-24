@@ -7,6 +7,7 @@ import javax.swing.JTabbedPane;
 final class MainTabs extends JTabbedPane {
 
     MainTabs(JPanel sales, CatalogPanel<?> customers, CatalogPanel<?> books, ReportsPanel reports) {
+        CatalogPanel.matchFormHeights(customers, books);
         addTab("Sales", sales);
         addTab("Customers", customers);
         addTab("Books", books);

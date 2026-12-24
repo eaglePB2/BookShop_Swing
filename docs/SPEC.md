@@ -46,6 +46,7 @@ Demo application: one PC, one user at a time, Swing UI, PostgreSQL 18 in Docker.
 One window after login, with four tabs: Sales, Customers, Books, Reports.
 
 - **Shared pattern:** search row on top, sortable table in the middle, form below. Selecting a row fills the form. Destructive actions ask first and act on the selected row, never on a typed ID.
+- **Matching tables:** the Books and Customers tables start at the same place and have the same height in every state (adding, editing, a customer with an old phone value). Their form areas share one height: the taller of the two forms, worked out from the components' sizes at the current scale, with room always kept for the red old-phone note. Spare height goes to the Notes box; the Books fields stay together at the top.
 - **Books:** add, edit, deactivate; search by ISBN, title or author with case-insensitive partial match. Dashes are stripped from ISBNs. Duplicates are refused with a clear message.
 - **Customers:** add, edit, deactivate; search by name, phone or ID. Phone numbers follow "Customer phone numbers" below.
 - **Sales:** follows the reference layout: search by customer name, customer ID or date; table with sale ID, customer ID, name, date, details, amount. New sale: choose a customer, pick books and quantities, see the running total, save. Void the selected sale. To correct a sale, void it and enter it again.

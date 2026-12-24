@@ -36,7 +36,7 @@ final class BooksPanel extends CatalogPanel<Book> {
 
     BooksPanel(BookStore store) {
         super("Search ISBN, title or author:", new RowsModel(HEADERS, TYPES),
-                110, 300, 180, 150, 50, 80, 50);
+                115, 340, 150, 190, 45, 85, 50);
         this.store = store;
         category.setName("category");
         FormGrid form = new FormGrid();
@@ -50,7 +50,7 @@ final class BooksPanel extends CatalogPanel<Book> {
         form.field(0, "&Year", year, 1);
         form.field(2, "&Price (RM)", price, 1);
         form.field(4, "Sto&ck", stock, 1);
-        setForm(form.panel);
+        setForm(form.build());
     }
 
     private static JTextField field(String name, int columns) {
