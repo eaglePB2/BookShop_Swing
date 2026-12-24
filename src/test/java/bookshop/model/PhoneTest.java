@@ -98,7 +98,8 @@ class PhoneTest {
 
     @Test
     void oldFreeTextIsNotAStoredNumber() {
-        for (String old : List.of("012-3456", "019", "+60123456789", "+99 123456789", "+60 12-34", "call after 5")) {
+        for (String old : List.of("012-3456", "019", "+60123456789", "+99 123456789", "+60 12-34", "call after 5",
+                "+60 123456", "+60 1234567890123456", "+673 1234567890123")) {
             assertTrue(Phone.isOld(old), old);
             assertTrue(Phone.parse(old).isEmpty(), old);
         }
@@ -108,7 +109,8 @@ class PhoneTest {
     void searchKeysForEveryWayOfTypingANumber() {
         assertEquals(new Phone.Key(null, "123456789"), Phone.searchKey("012-345 6789"));
         assertEquals(new Phone.Key("+60 ", "123456789"), Phone.searchKey("+60 12-345 6789"));
-        assertEquals(new Phone.Key(null, "123456789"), Phone.searchKey("123456789"));
+        // "1" is the code of US/Canada, so these digits also name the start of a +1 number.
+        assertEquals(new Phone.Key(null, "123456789", "123456789"), Phone.searchKey("123456789"));
         assertEquals(new Phone.Key(null, "3456"), Phone.searchKey(" 3456 "));
         assertEquals(new Phone.Key("+60 ", ""), Phone.searchKey("+60"));
     }
@@ -124,5 +126,30 @@ class PhoneTest {
             }
         }
         assertEquals("0", Phone.searchKey("00").digits());
+    }
+
+    @Test
+    void sevenDigitsStartingWithACodeAlsoNameTheStartOfAWholeNumber() {
+        assertEquals("60123456789", Phone.searchKey("60123456789").whole());
+        assertEquals("60123456789", Phone.searchKey("60 12-345 6789").whole());
+        assertEquals("60123456789", Phone.searchKey("600123456789").whole());
+        assertEquals("6012345", Phone.searchKey("6012345").whole());
+        assertEquals("6591234567", Phone.searchKey("65 9123 4567").whole());
+        assertEquals("673234567", Phone.searchKey("673234567").whole());
+        for (String text : List.of("60", "6", "1", "601234", "0123456789", "5551234567", "+60123456789")) {
+            assertNull(Phone.searchKey(text).whole(), text);
+        }
+    }
+
+    @Test
+    void storedNumbersAreWhatTheListAndTheLimitsSay() {
+        assertTrue(Phone.parse("+60 1234567").isPresent());
+        assertTrue(Phone.parse("+60 0123456").isPresent());
+        assertTrue(Phone.parse("+60 123456").isEmpty());
+        assertTrue(Phone.parse("+60 1234567890123").isPresent());
+        assertTrue(Phone.parse("+60 12345678901234").isEmpty());
+        assertTrue(Phone.parse("+1 12345678901234").isPresent());
+        assertTrue(Phone.parse("+1 123456789012345").isEmpty());
+        assertTrue(Phone.parse("+99 1234567").isEmpty());
     }
 }

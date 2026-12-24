@@ -1,6 +1,6 @@
 package bookshop.model;
 
-/** Checked values for adding or changing a customer. */
+/** Checked values for adding or changing a customer. The phone is empty or in the stored form of {@link Phone}. */
 public record CustomerInput(String name, String phone, String notes) {
 
     public CustomerInput {
@@ -8,6 +8,6 @@ public record CustomerInput(String name, String phone, String notes) {
             throw new ValidationException("name", "Name is required.");
         }
         name = name.strip();
-        phone = phone.strip();
+        phone = Phone.requireStored(phone.strip());
     }
 }

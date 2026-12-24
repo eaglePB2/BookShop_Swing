@@ -25,7 +25,6 @@ class NewSaleLinesTest {
 
         assertEquals(List.of("Book A: only 2 left, price changed to RM 11.00."), news);
         assertEquals("only 2 left; price changed", lines.model.getValueAt(0, 5));
-        assertEquals("only 2 left; price changed", lines.model.getValueAt(0, 5));
         assertNull(lines.setQuantity(1, "2"));
         assertEquals("price changed", lines.model.getValueAt(0, 5));
     }

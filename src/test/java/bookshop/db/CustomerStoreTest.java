@@ -24,7 +24,7 @@ class CustomerStoreTest {
     }
 
     private int add(String name, String phone) throws SQLException {
-        return store.add(new CustomerInput(name, phone, ""));
+        return TestDatabase.insertCustomer(database, name, phone, "");
     }
 
     private List<String> names(String text) throws SQLException {
@@ -33,9 +33,9 @@ class CustomerStoreTest {
 
     @Test
     void addThenSearchReturnsAllFields() throws SQLException {
-        int id = store.add(new CustomerInput(" Aiman Test ", "012-3456", "likes maps\nand atlases"));
+        int id = store.add(new CustomerInput(" Aiman Test ", " +60 123456789 ", "likes maps\nand atlases"));
 
-        assertEquals(List.of(new Customer(id, "Aiman Test", "012-3456", "likes maps\nand atlases")),
+        assertEquals(List.of(new Customer(id, "Aiman Test", "+60 123456789", "likes maps\nand atlases")),
                 store.search(""));
     }
 
@@ -68,8 +68,8 @@ class CustomerStoreTest {
     void updateAndDeactivate() throws SQLException {
         int id = add("Aiman Test", "012");
 
-        store.update(id, new CustomerInput("Aiman Changed", "013", "note"));
-        assertEquals(List.of(new Customer(id, "Aiman Changed", "013", "note")), store.search(""));
+        store.update(id, new CustomerInput("Aiman Changed", "+65 91234567", "note"));
+        assertEquals(List.of(new Customer(id, "Aiman Changed", "+65 91234567", "note")), store.search(""));
 
         store.deactivate(id);
         assertEquals(List.of(), store.search(""));
@@ -160,5 +160,48 @@ class CustomerStoreTest {
         assertEquals(List.of(), names("a1"));
         assertTrue(names("5").contains("Zed Plain"), "ID 5 is found");
         assertTrue(names(" 5 ").contains("Zed Plain"), "ID 5 is found");
+    }
+
+    @Test
+    void anOldValueWithAnUnlistedCodeIsFoundByWhatWasTyped() throws SQLException {
+        add("Unlisted Code", "+99 123456789");
+        add("Short Number", "+60 123456");
+        add("Aiman Test", "+60 123456789");
+
+        for (String typed : List.of("+99 123456789", "99", "123456789", "+99", "99 123")) {
+            assertTrue(names(typed).contains("Unlisted Code"), typed);
+        }
+        assertEquals(List.of("Short Number", "Aiman Test"), names("+60 123456"));
+        assertEquals(List.of("Unlisted Code", "Short Number", "Aiman Test"), names("123456"));
+        // "+60" finds what starts with +60, also the old value with a bad length, but not "+99".
+        assertEquals(List.of("Short Number", "Aiman Test"), names("+60"));
+    }
+
+    @Test
+    void aNumberWithItsCountryCodeButNoPlusFindsItFromTheStart() throws SQLException {
+        numbers();
+        add("Second Malaysian", "+60 987654321");
+
+        for (String typed : List.of("60123456789", "60 12-345 6789", "600123456789", " 60-123456789 ", "601234567")) {
+            assertEquals(List.of("Aiman Test"), names(typed), typed);
+        }
+        assertEquals(List.of("Siti Example"), names("6591234567"));
+        assertEquals(List.of("Second Malaysian"), names("60 9876 54321"));
+    }
+
+    @Test
+    void shortSearchesNeverMatchAWholeCountry() throws SQLException {
+        numbers();
+        add("Second Malaysian", "+60 987654321");
+
+        assertEquals(List.of(), names("60"));
+        assertEquals(List.of(), names("601"));
+        assertEquals(List.of(), names("601234"));
+        // Without a country the digits are still looked for inside the number, as before.
+        assertEquals(List.of("Aiman Test", "Siti Example", "Old Format", "Second Malaysian"), names("6"));
+        assertEquals(List.of("Aiman Test", "Siti Example", "Old Format", "Second Malaysian"), names("1"));
+        assertEquals(List.of("Aiman Test", "Old Format"), names("56789"));
+        // Seven digits are needed to look from the start of code plus number.
+        assertEquals(List.of("Aiman Test"), names("6012345"));
     }
 }

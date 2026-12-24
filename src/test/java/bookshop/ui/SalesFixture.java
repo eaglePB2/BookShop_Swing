@@ -30,8 +30,8 @@ final class SalesFixture {
         sales = new SaleStore(database);
         customers = new CustomerStore(database);
         books = new BookStore(database);
-        customers.add(new CustomerInput("Aiman Test", "012", ""));
-        customers.add(new CustomerInput("Siti Example", "013", ""));
+        customers.add(new CustomerInput("Aiman Test", "+60 1234567", ""));
+        customers.add(new CustomerInput("Siti Example", "+60 1234568", ""));
         bookA = book("9780000000011", "Book A", "10.50");
         bookB = book("9780000000028", "Book B", "3.00");
     }

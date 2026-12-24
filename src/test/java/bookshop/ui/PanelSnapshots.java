@@ -92,7 +92,12 @@ class PanelSnapshots {
             String notes = i == 2 ? "Prefers email.\nOrders science titles every month and asks for the "
                     + "newest editions before they reach the shelf; please call when they arrive." : "";
             String phone = i == 3 ? "call after 5, ask for Aiman" : numbers[i % numbers.length];
-            store.add(new CustomerInput(i % 2 == 0 ? "Siti Example " + i : "Aiman Test " + i, phone, notes));
+            String who = i % 2 == 0 ? "Siti Example " + i : "Aiman Test " + i;
+            if (i == 3) {
+                TestDatabase.insertCustomer(database, who, phone, notes);
+            } else {
+                store.add(new CustomerInput(who, phone, notes));
+            }
         }
         Swing.onEdt(panel::reload);
         Swing.settle(panel);
@@ -141,7 +146,7 @@ class PanelSnapshots {
                 + "Thorough Book About Everything", "Aiman Test", f.books.categories().get(0).id(), 2001,
                 new BigDecimal("1234.50"), 50));
         int longName = f.customers.add(new CustomerInput(
-                "Siti Binti Example Who Has an Exceptionally Long Name for the Layout Check", "014", ""));
+                "Siti Binti Example Who Has an Exceptionally Long Name for the Layout Check", "+60 1234564", ""));
         for (int i = 1; i <= 16; i++) {
             List<SaleLineInput> lines = new ArrayList<>(List.of(new SaleLineInput(f.bookA, 1, new BigDecimal("10.50"))));
             if (i % 5 == 0) {

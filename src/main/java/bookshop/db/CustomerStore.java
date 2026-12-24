@@ -19,9 +19,11 @@ public final class CustomerStore {
         this.database = database;
     }
 
+    /** A stored number as {@link Phone} defines it, so the two cannot drift apart. */
+    private static final String STORED = "phone ~ '^(" + Phone.storedRegex() + ")$'";
     /** The number without its country code; an old free-text value as it is. */
-    private static final String NUMBER = "(CASE WHEN phone ~ '^\\+[0-9]+ [0-9]+$' "
-            + "THEN split_part(phone, ' ', 2) ELSE phone END)";
+    private static final String NUMBER = "(CASE WHEN " + STORED + " THEN split_part(phone, ' ', 2) ELSE phone END)";
+    private static final String DIGITS = "regexp_replace(phone, '[^0-9]', '', 'g')";
 
     /**
      * Active customers whose name or phone contains the text, or whose ID equals it. Blank lists all. A text
@@ -30,7 +32,8 @@ public final class CustomerStore {
     public List<Customer> search(String text) throws SQLException {
         String sql = "SELECT id, name, phone, notes FROM customer WHERE active AND "
                 + "(name ILIKE ? ESCAPE '\\' OR " + NUMBER + " ILIKE ? ESCAPE '\\' OR id = ? OR "
-                + "(? AND phone LIKE ? AND regexp_replace(" + NUMBER + ", '[^0-9]', '', 'g') LIKE ?)) ORDER BY id";
+                + "(? AND phone LIKE ? AND regexp_replace(" + NUMBER + ", '[^0-9]', '', 'g') LIKE ?) OR "
+                + "(? AND " + STORED + " AND " + DIGITS + " LIKE ?)) ORDER BY id";
         String like = Sql.contains(text);
         String trimmed = text.strip();
         int id = trimmed.matches("\\d{1,9}") ? Integer.parseInt(trimmed) : -1;
@@ -43,6 +46,8 @@ public final class CustomerStore {
             statement.setBoolean(4, key.active());
             statement.setString(5, key.prefix() == null ? "%" : key.prefix() + "%");
             statement.setString(6, "%" + key.digits() + "%");
+            statement.setBoolean(7, key.whole() != null);
+            statement.setString(8, key.whole() == null ? "" : key.whole() + "%");
             return read(statement);
         }
     }

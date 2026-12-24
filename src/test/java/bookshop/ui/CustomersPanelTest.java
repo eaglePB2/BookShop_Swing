@@ -297,7 +297,7 @@ class CustomersPanelTest {
 
     @Test
     void anOldValueIsShownAndKeptUntilItIsCorrected() throws SQLException {
-        store.add(new CustomerInput("Old Customer", "012-3456", "note"));
+        TestDatabase.insertCustomer(database, "Old Customer", "012-3456", "note");
         store.add(new CustomerInput("New Customer", "+60 123456789", ""));
         reload();
 
@@ -321,7 +321,7 @@ class CustomersPanelTest {
 
     @Test
     void savingWithoutANumberAsksBeforeTheOldValueIsRemoved() throws SQLException {
-        store.add(new CustomerInput("Old Customer", "012-3456", "note"));
+        TestDatabase.insertCustomer(database, "Old Customer", "012-3456", "note");
         reload();
         Swing.selectRow(panel, 0);
         Swing.type(panel, "notes", "changed");
@@ -343,7 +343,7 @@ class CustomersPanelTest {
 
     @Test
     void aBadNumberOnAnOldCustomerKeepsTheOldValueAndAsksNothing() throws SQLException {
-        store.add(new CustomerInput("Old Customer", "012-3456", ""));
+        TestDatabase.insertCustomer(database, "Old Customer", "012-3456", "");
         reload();
         Swing.selectRow(panel, 0);
         Swing.type(panel, "phone", "12");
@@ -357,7 +357,7 @@ class CustomersPanelTest {
 
     @Test
     void newHidesTheOldValue() throws SQLException {
-        store.add(new CustomerInput("Old Customer", "012-3456", ""));
+        TestDatabase.insertCustomer(database, "Old Customer", "012-3456", "");
         reload();
         Swing.selectRow(panel, 0);
         Swing.click(panel, "new");
@@ -371,7 +371,7 @@ class CustomersPanelTest {
     @Test
     void searchFindsANumberHoweverItIsTypedAndOldValuesToo() throws SQLException {
         store.add(new CustomerInput("Aiman Test", "+60 123456789", ""));
-        store.add(new CustomerInput("Old Customer", "call after 5", ""));
+        TestDatabase.insertCustomer(database, "Old Customer", "call after 5", "");
         store.add(new CustomerInput("Siti Example", "+65 91234567", ""));
         reload();
 
@@ -390,5 +390,50 @@ class CustomersPanelTest {
     void theNotesBoxUsesTheSameFontAsTheOtherFields() {
         assertEquals(Swing.onEdt(() -> Swing.find(panel, "name", JTextField.class).getFont()),
                 Swing.onEdt(() -> Swing.find(panel, "notes", JTextArea.class).getFont()));
+    }
+
+    @Test
+    void symbolsOnlyPastedOverASelectionChangeNothing() {
+        enter("0123456");
+        Swing.onEdt(() -> Swing.find(panel, "phone", JTextField.class).selectAll());
+        enter("---");
+        enter(" ");
+        enter("( ) - ");
+
+        assertEquals("0123456", Swing.text(panel, "phone"));
+        assertEquals(0, prompts.problems.size());
+    }
+
+    @Test
+    void aCustomerWithAnUnlistedCodeIsAnOldValueThatCanBeCorrected() throws SQLException {
+        TestDatabase.insertCustomer(database, "Odd Code", "+99 123456789", "");
+        reload();
+
+        Swing.selectRow(panel, 0);
+        assertTrue(oldShown());
+        assertTrue(oldText().contains("+99 123456789"), oldText());
+        assertEquals("Malaysia (+60)", country());
+        assertEquals("", Swing.text(panel, "phone"));
+        Swing.search(panel, "99");
+        assertEquals(1, Swing.rows(panel));
+
+        Swing.type(panel, "phone", "0123456789");
+        Swing.click(panel, "save");
+        assertEquals("1|Odd Code|+60 123456789||true", dbRows());
+    }
+
+    @Test
+    void searchFindsANumberTypedWithItsCountryCodeButNoPlus() throws SQLException {
+        store.add(new CustomerInput("Aiman Test", "+60 123456789", ""));
+        store.add(new CustomerInput("Siti Example", "+60 987654321", ""));
+        reload();
+
+        for (String typed : new String[] {"60123456789", "60 12-345 6789", "600123456789"}) {
+            Swing.search(panel, typed);
+            assertEquals(1, Swing.rows(panel), typed);
+            assertEquals("Aiman Test", Swing.cell(panel, 0, 1), typed);
+        }
+        Swing.search(panel, "60");
+        assertEquals(0, Swing.rows(panel));
     }
 }

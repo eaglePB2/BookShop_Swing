@@ -263,7 +263,7 @@ class SalesPanelTest {
         add(A, "1");
         useDateSearch();
         Swing.type(panel, "search", "yesterday");
-        fixture.customers.add(new CustomerInput("Zed New", "019", ""));
+        fixture.customers.add(new CustomerInput("Zed New", "+60 1234569", ""));
         TestDatabase.execute(fixture.database, "UPDATE book SET price = 11.00 WHERE isbn = '" + A + "'");
 
         Swing.click(panel, "saveSale");
@@ -287,7 +287,7 @@ class SalesPanelTest {
         assertEquals(1, prompts.problems.size());
         assertTrue(prompts.problems.get(0).contains("dd/MM/yyyy"), prompts.problems.get(0));
 
-        fixture.customers.add(new CustomerInput("Zed New", "019", ""));
+        fixture.customers.add(new CustomerInput("Zed New", "+60 1234569", ""));
         for (int i = 0; i < 2; i++) {
             Swing.onEdt(() -> tabs.setSelectedComponent(books));
             Swing.settle(books);

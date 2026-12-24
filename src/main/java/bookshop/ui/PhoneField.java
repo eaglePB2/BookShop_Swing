@@ -75,9 +75,9 @@ final class PhoneField extends JPanel {
                         + "The phone box was not changed.");
             } else if (text.strip().startsWith("+")) {
                 pasteFull(bypass, text);
-            } else {
+            } else if (!Phone.digits(text).isEmpty()) {
                 super.replace(bypass, offset, length, Phone.digits(text), attrs);
-            }
+            } // symbols only: nothing happens, not even to a selection
         }
 
         /** A whole number replaces the box; an unlisted country code refuses it. */

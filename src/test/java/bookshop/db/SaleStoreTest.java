@@ -47,7 +47,7 @@ class SaleStoreTest {
     }
 
     private int customer(String name) throws SQLException {
-        return new CustomerStore(database).add(new CustomerInput(name, "012", ""));
+        return new CustomerStore(database).add(new CustomerInput(name, "+60 1234567", ""));
     }
 
     private int book(String isbn, String title, String price, int stock) throws SQLException {
