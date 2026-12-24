@@ -17,7 +17,7 @@ class NewSaleLinesTest {
     }
 
     @Test
-    void aNewPriceOnAShortLineIsReportedAndHeldUntilTheUserHasBeenTold() {
+    void aNewPriceOnAShortLineIsReportedAndFlaggedUntilTheQuantityIsEdited() {
         NewSaleLines lines = new NewSaleLines(() -> true);
         assertNull(lines.add(book("10.50", 5), 3));
 
@@ -25,24 +25,9 @@ class NewSaleLinesTest {
 
         assertEquals(List.of("Book A: only 2 left, price changed to RM 11.00."), news);
         assertEquals("only 2 left; price changed", lines.model.getValueAt(0, 5));
-        assertTrue(lines.hasUnannounced());
-        assertTrue(lines.priceNotice().contains("Book A: price changed to RM 11.00"));
-
-        lines.told();
-        assertFalse(lines.hasUnannounced());
         assertEquals("only 2 left; price changed", lines.model.getValueAt(0, 5));
         assertNull(lines.setQuantity(1, "2"));
         assertEquals("price changed", lines.model.getValueAt(0, 5));
-    }
-
-    @Test
-    void theFlagGoesWhenTheLineGoes() {
-        NewSaleLines lines = new NewSaleLines(() -> true);
-        lines.add(book("10.50", 5), 1);
-        lines.refresh(List.of(book("11.00", 5)));
-        lines.remove(0);
-
-        assertFalse(lines.hasUnannounced());
     }
 
     @Test

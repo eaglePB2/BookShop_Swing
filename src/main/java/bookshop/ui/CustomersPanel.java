@@ -4,9 +4,14 @@ import bookshop.db.CustomerStore;
 import bookshop.db.RecordNotFoundException;
 import bookshop.model.Customer;
 import bookshop.model.CustomerInput;
+import bookshop.model.Phone;
 import bookshop.model.ValidationException;
+import java.awt.Color;
+import java.awt.GridLayout;
 import java.sql.SQLException;
 import java.util.List;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
@@ -19,20 +24,33 @@ final class CustomersPanel extends CatalogPanel<Customer> {
 
     private final CustomerStore store;
     private final JTextField name = new JTextField(24);
-    private final JTextField phone = new JTextField(14);
+    private final PhoneField phone = new PhoneField(message -> prompts.invalid(this, message));
+    private final JLabel oldValue = new JLabel();
+    private final JLabel oldHelp = new JLabel("Please correct it: choose the country and type the number.");
+    private final JPanel oldPhone = new JPanel(new GridLayout(0, 1));
+    /** The old free-text phone of the customer being edited, or null. It is never lost without a yes. */
+    private String old;
     private final JTextArea notes = new JTextArea(3, 40);
 
     CustomersPanel(CustomerStore store) {
         super("Search name, phone or ID:", new RowsModel(HEADERS, TYPES), 50, 200, 120, 400);
         this.store = store;
         name.setName("name");
-        phone.setName("phone");
         notes.setName("notes");
+        notes.setFont(name.getFont());
         notes.setLineWrap(true);
         notes.setWrapStyleWord(true);
         FormGrid form = new FormGrid();
         form.field(0, "Na&me", name, 1);
         form.field(2, "P&hone", phone, 1);
+        form.nextRow();
+        oldPhone.setName("oldPhone");
+        oldValue.setName("oldPhoneValue");
+        oldValue.setForeground(new Color(0xA00000));
+        oldPhone.add(oldValue);
+        oldPhone.add(oldHelp);
+        oldPhone.setVisible(false);
+        form.note(2, oldPhone, 1);
         form.nextRow();
         form.field(0, "N&otes", new JScrollPane(notes), 3);
         setForm(form.panel);
@@ -56,7 +74,8 @@ final class CustomersPanel extends CatalogPanel<Customer> {
     @Override
     void fill(Customer c) {
         name.setText(c.name());
-        phone.setText(c.phone());
+        phone.show(c.phone());
+        showOld(Phone.isOld(c.phone()) ? c.phone() : null);
         notes.setText(c.notes());
         notes.setCaretPosition(0);
     }
@@ -64,8 +83,16 @@ final class CustomersPanel extends CatalogPanel<Customer> {
     @Override
     void clearForm() {
         name.setText("");
-        phone.setText("");
+        phone.show("");
+        showOld(null);
         notes.setText("");
+    }
+
+    private void showOld(String value) {
+        old = value;
+        oldValue.setText(value == null ? "" : "Old phone value: " + value);
+        oldPhone.setVisible(value != null);
+        oldPhone.revalidate();
     }
 
     @Override
@@ -92,9 +119,13 @@ final class CustomersPanel extends CatalogPanel<Customer> {
     void save() {
         CustomerInput input;
         try {
-            input = new CustomerInput(name.getText(), phone.getText(), notes.getText());
+            input = new CustomerInput(name.getText(), phone.stored(), notes.getText());
         } catch (ValidationException e) {
             reject(e.field(), e.getMessage());
+            return;
+        }
+        if (old != null && phone.isEmpty() && !prompts.confirm(this, "Remove the old phone value \"" + old
+                + "\" from " + input.name() + "?\nIt is not a valid number and will be lost.")) {
             return;
         }
         Integer id = editing == null ? null : editing.id();

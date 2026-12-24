@@ -334,7 +334,6 @@ class SalesPanel extends JPanel implements Reloadable {
         if (!news.isEmpty()) {
             prompts.invalid(this, String.join("\n", news));
         }
-        lines.told();
     }
 
     /** A null list means the search text was not valid: the last list stays. */
@@ -433,9 +432,6 @@ class SalesPanel extends JPanel implements Reloadable {
             reject("bookFilter", "Add at least one book to the sale.");
         } else if (lines.hasBlocked()) {
             reject("lines", "Some lines cannot be sold (see the Note column). Remove them or fix the quantity first.");
-        } else if (lines.hasUnannounced()) {
-            reject("lines", lines.priceNotice());
-            lines.told();
         } else {
             var inputs = lines.inputs();
             run(() -> sales.save(customer.id(), staff.id(), inputs), this::saved, this::saveFailed);

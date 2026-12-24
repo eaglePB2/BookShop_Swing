@@ -4,10 +4,8 @@ import bookshop.model.Book;
 import bookshop.model.SaleLineInput;
 import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -37,8 +35,6 @@ final class NewSaleLines {
 
     final RowsModel model;
     private List<Line> lines = List.of();
-    /** Books whose new price has not yet been reported to the user; Save waits until it has been. */
-    private final Set<Integer> unannounced = new HashSet<>();
 
     /** Only the Qty cell can be edited, and only while {@code idle} says no work is running. */
     NewSaleLines(BooleanSupplier idle) {
@@ -94,7 +90,6 @@ final class NewSaleLines {
             told.add(shortage);
         }
         if (repriced) {
-            unannounced.add(old.bookId());
             told.add(PRICE_CHANGED + " to RM " + price.toPlainString());
         }
         if (!told.isEmpty()) {
@@ -140,22 +135,6 @@ final class NewSaleLines {
         return lines.get(row).bookId();
     }
 
-    boolean hasUnannounced() {
-        return !unannounced.isEmpty();
-    }
-
-    /** What to tell the user about the new prices not yet reported. */
-    String priceNotice() {
-        return lines.stream().filter(l -> unannounced.contains(l.bookId()))
-                .map(l -> l.title() + ": price changed to RM " + l.price().toPlainString())
-                .collect(Collectors.joining("\n", "", "\nCheck the new prices, then save again."));
-    }
-
-    /** The user has been told: the prices may be saved. */
-    void told() {
-        unannounced.clear();
-    }
-
     void remove(int index) {
         List<Line> next = new ArrayList<>(lines);
         next.remove(index);
@@ -184,7 +163,6 @@ final class NewSaleLines {
 
     private void set(List<Line> next) {
         lines = next;
-        unannounced.retainAll(next.stream().map(Line::bookId).toList());
         model.setRows(next.stream().map(Line::cells).toList());
     }
 }

@@ -21,7 +21,8 @@ final class FormGrid {
         label.setDisplayedMnemonic(text.charAt(mark + 1));
         label.setDisplayedMnemonicIndex(mark);
         boolean grows = field instanceof JScrollPane;
-        label.setLabelFor(grows ? ((JScrollPane) field).getViewport().getView() : field);
+        label.setLabelFor(grows ? ((JScrollPane) field).getViewport().getView()
+                : field instanceof PhoneField phone ? phone.number : field);
 
         GridBagConstraints c = new GridBagConstraints();
         c.gridy = row;
@@ -35,6 +36,17 @@ final class FormGrid {
         c.weighty = grows ? 1 : 0;
         c.fill = grows ? GridBagConstraints.BOTH : GridBagConstraints.HORIZONTAL;
         panel.add(field, c);
+    }
+
+    /** A line under a field, in the same columns as a field (no label); hidden components take no room. */
+    void note(int column, JComponent note, int span) {
+        GridBagConstraints c = new GridBagConstraints();
+        c.gridy = row;
+        c.gridx = column + 1;
+        c.gridwidth = span;
+        c.insets = new Insets(0, 6, 3, 6);
+        c.anchor = GridBagConstraints.WEST;
+        panel.add(note, c);
     }
 
     void nextRow() {

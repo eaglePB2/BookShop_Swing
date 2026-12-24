@@ -2,6 +2,7 @@ package bookshop.db;
 
 import bookshop.model.Customer;
 import bookshop.model.CustomerInput;
+import bookshop.model.Phone;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -18,26 +19,42 @@ public final class CustomerStore {
         this.database = database;
     }
 
-    /** Active customers whose name or phone contains the text, or whose ID equals it. Blank lists all. */
+    /** The number without its country code; an old free-text value as it is. */
+    private static final String NUMBER = "(CASE WHEN phone ~ '^\\+[0-9]+ [0-9]+$' "
+            + "THEN split_part(phone, ' ', 2) ELSE phone END)";
+
+    /**
+     * Active customers whose name or phone contains the text, or whose ID equals it. Blank lists all. A text
+     * that is a number also finds a stored number however it is typed (see {@link Phone#searchKey}).
+     */
     public List<Customer> search(String text) throws SQLException {
         String sql = "SELECT id, name, phone, notes FROM customer WHERE active AND "
-                + "(name ILIKE ? ESCAPE '\\' OR phone ILIKE ? ESCAPE '\\' OR id = ?) ORDER BY id";
+                + "(name ILIKE ? ESCAPE '\\' OR " + NUMBER + " ILIKE ? ESCAPE '\\' OR id = ? OR "
+                + "(? AND phone LIKE ? AND regexp_replace(" + NUMBER + ", '[^0-9]', '', 'g') LIKE ?)) ORDER BY id";
         String like = Sql.contains(text);
         String trimmed = text.strip();
         int id = trimmed.matches("\\d{1,9}") ? Integer.parseInt(trimmed) : -1;
+        Phone.Key key = Phone.searchKey(text);
         try (Connection connection = database.open();
                 PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, like);
             statement.setString(2, like);
             statement.setInt(3, id);
-            try (ResultSet result = statement.executeQuery()) {
-                List<Customer> found = new ArrayList<>();
-                while (result.next()) {
-                    found.add(new Customer(result.getInt(1), result.getString(2),
-                            result.getString(3), result.getString(4)));
-                }
-                return found;
+            statement.setBoolean(4, key.active());
+            statement.setString(5, key.prefix() == null ? "%" : key.prefix() + "%");
+            statement.setString(6, "%" + key.digits() + "%");
+            return read(statement);
+        }
+    }
+
+    private static List<Customer> read(PreparedStatement statement) throws SQLException {
+        try (ResultSet result = statement.executeQuery()) {
+            List<Customer> found = new ArrayList<>();
+            while (result.next()) {
+                found.add(new Customer(result.getInt(1), result.getString(2),
+                        result.getString(3), result.getString(4)));
             }
+            return found;
         }
     }
 

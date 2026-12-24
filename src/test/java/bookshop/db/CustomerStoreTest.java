@@ -2,6 +2,7 @@ package bookshop.db;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bookshop.model.Customer;
 import bookshop.model.CustomerInput;
@@ -90,5 +91,74 @@ class CustomerStoreTest {
     void blankNameIsRefused() {
         assertEquals("name", assertThrows(ValidationException.class,
                 () -> new CustomerInput("  ", "1", "")).field());
+    }
+
+    // ---- phone search
+
+    private void numbers() throws SQLException {
+        add("Aiman Test", "+60 123456789");
+        add("Siti Example", "+65 91234567");
+        add("Old Format", "012-345 6789");
+        add("Other Old", "call after 5");
+        add("Zed Plain", "");
+    }
+
+    @Test
+    void aNumberIsFoundHoweverItIsTyped() throws SQLException {
+        numbers();
+        // Without a country the number is looked for in every customer, old values by their digits.
+        for (String typed : List.of("012-345 6789", "123456789", "0123456789", "56789", " 012 345 6789 ")) {
+            assertEquals(List.of("Aiman Test", "Old Format"), names(typed), typed);
+        }
+        // With a country only that country's stored numbers are looked at.
+        for (String typed : List.of("+60 12-345 6789", "+60123456789", "+60 123456789", "+60 56789", "+60 0123456789")) {
+            assertEquals(List.of("Aiman Test"), names(typed), typed);
+        }
+        assertEquals(List.of("Siti Example"), names("+65 9123"));
+        assertEquals(List.of("Siti Example"), names("91234567"));
+    }
+
+    @Test
+    void aCountryCodeSearchOnlyFindsThatCountry() throws SQLException {
+        numbers();
+
+        assertEquals(List.of("Aiman Test"), names("+60"));
+        assertEquals(List.of("Siti Example"), names("+65"));
+        assertEquals(List.of(), names("+44 123456789"));
+        assertEquals(List.of(), names("+99 123456789"));
+    }
+
+    @Test
+    void zeroAndDashDoNotMatchEveryone() throws SQLException {
+        numbers();
+
+        // The "+60" in a stored number is not text to search; only the number itself is.
+        assertEquals(List.of("Old Format"), names("0"));
+        assertEquals(List.of("Old Format"), names("-"));
+        assertEquals(List.of(), names("0 -"));
+        assertEquals(List.of(), names("6 0"));
+    }
+
+    @Test
+    void oldFreeTextStaysFindableAsTypedAndByItsDigits() throws SQLException {
+        numbers();
+        add("Paren Old", "(03) 5555-1212");
+
+        assertEquals(List.of("Other Old"), names("after"));
+        assertEquals(List.of("Other Old"), names("AFTER 5"));
+        assertEquals(List.of("Paren Old"), names("(03) 5555"));
+        assertEquals(List.of("Paren Old"), names("035555 1212"));
+        assertEquals(List.of("Paren Old"), names("0355551212"));
+    }
+
+    @Test
+    void lettersAndIdsSearchAsBefore() throws SQLException {
+        numbers();
+
+        assertEquals(List.of("Siti Example"), names("siti"));
+        assertEquals(List.of(), names("siti 9123"));
+        assertEquals(List.of(), names("a1"));
+        assertTrue(names("5").contains("Zed Plain"), "ID 5 is found");
+        assertTrue(names(" 5 ").contains("Zed Plain"), "ID 5 is found");
     }
 }

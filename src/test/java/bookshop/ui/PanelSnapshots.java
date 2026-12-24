@@ -20,6 +20,7 @@ import javax.imageio.ImageIO;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
+import javax.swing.UIManager;
 import org.junit.jupiter.api.Test;
 
 /** Paints each panel to docs/qa/*.png (git-ignored) so the layout can be looked at without a screen. */
@@ -72,21 +73,39 @@ class PanelSnapshots {
 
     @Test
     void customers() throws Exception {
+        String previous = UIManager.getLookAndFeel().getClass().getName();
+        UIManager.setLookAndFeel("com.sun.java.swing.plaf.windows.WindowsLookAndFeel");
+        try {
+            paintCustomers();
+        } finally {
+            UIManager.setLookAndFeel(previous);
+        }
+    }
+
+    private void paintCustomers() throws Exception {
         Database database = TestDatabase.fresh();
         CustomerStore store = new CustomerStore(database);
         CustomersPanel panel = Swing.onEdt(() -> new CustomersPanel(store));
-        paint(panel, "p2-customers-empty.png");
+        paint(panel, "p3b-customers-new.png");
+        String[] numbers = {"+60 123456789", "+65 91234567", "+673 2345678", "+44 7911123456", "+1 2025550123"};
         for (int i = 1; i <= 15; i++) {
             String notes = i == 2 ? "Prefers email.\nOrders science titles every month and asks for the "
                     + "newest editions before they reach the shelf; please call when they arrive." : "";
-            store.add(new CustomerInput(i % 2 == 0 ? "Siti Example " + i : "Aiman Test " + i,
-                    "012-34567" + (10 + i), notes));
+            String phone = i == 3 ? "call after 5, ask for Aiman" : numbers[i % numbers.length];
+            store.add(new CustomerInput(i % 2 == 0 ? "Siti Example " + i : "Aiman Test " + i, phone, notes));
         }
         Swing.onEdt(panel::reload);
         Swing.settle(panel);
-        paint(panel, "p2-customers.png");
+        Swing.onEdt(() -> {
+            Swing.find(panel, "name", javax.swing.JTextField.class).setText("Fresh Customer");
+            Swing.find(panel, "phoneCountry", javax.swing.JComboBox.class).setSelectedIndex(1);
+        });
+        Swing.type(panel, "phone", "012-345 6789");
+        paint(panel, "p3b-customers-typing.png");
         Swing.selectRow(panel, 1);
-        paint(panel, "p2-customers-editing.png");
+        paint(panel, "p3b-customers-saved-number.png");
+        Swing.selectRow(panel, 2);
+        paint(panel, "p3b-customers-old-value.png");
     }
 
     @Test
