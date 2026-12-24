@@ -6,10 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bookshop.db.TestDatabase;
 import java.sql.SQLException;
+import bookshop.model.CustomerInput;
+import java.math.BigDecimal;
 import java.util.List;
 import javax.swing.JComboBox;
 import javax.swing.JTable;
 import javax.swing.JTabbedPane;
+import javax.swing.JTextField;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -238,5 +241,203 @@ class SalesPanelTest {
 
         assertEquals(1, prompts.problems.size());
         assertEquals(List.of(), prompts.errors);
+    }
+
+    // ---- QA-BS-P3-01: a bad search text must not stop the refresh or hide a save refusal
+
+    private void useDateSearch() {
+        Swing.onEdt(() -> Swing.find(panel, "byDate", javax.swing.AbstractButton.class).setSelected(true));
+    }
+
+    private int customerChoices() {
+        Swing.type(panel, "customerFilter", "");
+        return Swing.onEdt(() -> Swing.find(panel, "customerPicker", JComboBox.class).getItemCount());
+    }
+
+    @Test
+    void aRefusedSaveIsExplainedAndRefreshedEvenWhenTheSearchBoxHoldsABadDate() throws Exception {
+        fixture.sales.save(1, fixture.staff.id(), List.of(new bookshop.model.SaleLineInput(
+                fixture.bookB, 1, new BigDecimal("3.00"))));
+        Swing.click(panel, "find");
+        chooseCustomer();
+        add(A, "1");
+        useDateSearch();
+        Swing.type(panel, "search", "yesterday");
+        fixture.customers.add(new CustomerInput("Zed New", "019", ""));
+        TestDatabase.execute(fixture.database, "UPDATE book SET price = 11.00 WHERE isbn = '" + A + "'");
+
+        Swing.click(panel, "saveSale");
+
+        assertEquals(1, prompts.problems.size(), prompts.problems.toString());
+        assertTrue(prompts.problems.get(0).contains("price changed to RM 11.00"), prompts.problems.get(0));
+        assertTrue(prompts.problems.get(0).contains("Nothing was saved"), prompts.problems.get(0));
+        assertEquals(new BigDecimal("11.00"), Swing.cell(panel, "lines", 0, 3));
+        assertEquals(3, customerChoices());
+        assertEquals(1, Swing.rows(panel));
+        assertEquals("1", fixture.query("SELECT count(*) FROM sale"));
+    }
+
+    @Test
+    void aBadSearchIsExplainedWhenAskedAndNotRepeatedByTabChanges() throws Exception {
+        BooksPanel books = Swing.onEdt(() -> new BooksPanel(fixture.books));
+        books.prompts = prompts;
+        JTabbedPane tabs = Swing.onEdt(() -> new MainTabs(panel, new CustomersPanel(fixture.customers), books));
+        useDateSearch();
+        Swing.search(panel, "yesterday");
+        assertEquals(1, prompts.problems.size());
+        assertTrue(prompts.problems.get(0).contains("dd/MM/yyyy"), prompts.problems.get(0));
+
+        fixture.customers.add(new CustomerInput("Zed New", "019", ""));
+        for (int i = 0; i < 2; i++) {
+            Swing.onEdt(() -> tabs.setSelectedComponent(books));
+            Swing.settle(books);
+            Swing.onEdt(() -> tabs.setSelectedComponent(panel));
+            Swing.settle(panel);
+        }
+
+        assertEquals(1, prompts.problems.size(), prompts.problems.toString());
+        assertEquals(3, customerChoices());
+        Swing.click(panel, "find");
+        assertEquals(2, prompts.problems.size());
+    }
+
+    // ---- QA-BS-P3-02: a price change is always reported, also on a line short of stock
+
+    @Test
+    void aLineShortOfStockAndRepricedReportsBothAndIsSavedAtTheNewPriceOnceFixed() throws Exception {
+        chooseCustomer();
+        add(A, "3");
+        TestDatabase.execute(fixture.database, "UPDATE book SET stock = 2, price = 11.00 WHERE isbn = '" + A + "'");
+        Swing.click(panel, "saveSale");
+
+        assertEquals(1, prompts.problems.size());
+        assertTrue(prompts.problems.get(0).contains("Book A: only 2 left, price changed to RM 11.00."),
+                prompts.problems.get(0));
+        assertEquals("only 2 left; price changed", Swing.cell(panel, "lines", 0, 5));
+
+        Swing.click(panel, "saveSale");
+        assertEquals(2, prompts.problems.size());
+        assertEquals("0", fixture.query("SELECT count(*) FROM sale"));
+
+        assertTrue(editQuantity(0, "2"));
+        assertEquals("price changed", Swing.cell(panel, "lines", 0, 5));
+        Swing.click(panel, "saveSale");
+
+        assertEquals(2, prompts.problems.size(), prompts.problems.toString());
+        assertEquals("11.00", fixture.query("SELECT unit_price FROM sale_item"));
+        assertEquals("2", fixture.query("SELECT quantity FROM sale_item"));
+    }
+
+    // ---- quantity editing
+
+    /** Types into the Qty cell of a line and commits it as Enter would; an invalid entry closes the editor. */
+    private boolean editQuantity(int row, String typed) {
+        return Swing.onEdt(() -> {
+            JTable table = Swing.find(panel, "lines", JTable.class);
+            assertTrue(table.editCellAt(row, 2));
+            ((JTextField) table.getEditorComponent()).setText(typed);
+            boolean ok = table.getCellEditor().stopCellEditing();
+            if (!ok) {
+                table.getCellEditor().cancelCellEditing();
+            }
+            return ok;
+        });
+    }
+
+    private void startEditing(int row, String typed) {
+        Swing.onEdt(() -> {
+            JTable table = Swing.find(panel, "lines", JTable.class);
+            assertTrue(table.editCellAt(row, 2));
+            ((JTextField) table.getEditorComponent()).setText(typed);
+        });
+    }
+
+    private boolean editing() {
+        return Swing.onEdt(() -> Swing.find(panel, "lines", JTable.class).isEditing());
+    }
+
+    @Test
+    void onlyTheQtyCellCanBeEdited() {
+        add(A, "1");
+        for (int column = 0; column < 6; column++) {
+            int c = column;
+            assertEquals(c == 2, Swing.onEdt(() -> Swing.find(panel, "lines", JTable.class).isCellEditable(0, c)));
+        }
+    }
+
+    @Test
+    void loweringABlockedLineToTheStockUnblocksItAndUpdatesTheTotals() throws Exception {
+        chooseCustomer();
+        add(A, "3");
+        TestDatabase.execute(fixture.database, "UPDATE book SET stock = 2 WHERE isbn = '" + A + "'");
+        Swing.click(panel, "find");
+        assertEquals("only 2 left", Swing.cell(panel, "lines", 0, 5));
+        prompts.problems.clear();
+
+        assertTrue(editQuantity(0, " 2 "));
+
+        assertEquals(2, Swing.cell(panel, "lines", 0, 2));
+        assertEquals("", Swing.cell(panel, "lines", 0, 5));
+        assertEquals(new BigDecimal("21.00"), Swing.cell(panel, "lines", 0, 4));
+        assertEquals("Total: RM 21.00", Swing.onEdt(() -> Swing.find(panel, "total", javax.swing.JLabel.class).getText()));
+        Swing.click(panel, "saveSale");
+        assertEquals(List.of(), prompts.problems);
+        assertEquals("1", fixture.query("SELECT count(*) FROM sale"));
+    }
+
+    @Test
+    void anInvalidQuantityIsRefusedWithTheBookAndStockAndTheOldValueStays() {
+        add(A, "3");
+        for (String bad : List.of("", "abc", "0", "-1", "1.5", "6")) {
+            assertFalse(editQuantity(0, bad), bad);
+        }
+
+        assertEquals(6, prompts.problems.size(), prompts.problems.toString());
+        for (String message : prompts.problems) {
+            assertTrue(message.contains("Book A") && message.contains("5"), message);
+        }
+        assertEquals(3, Swing.cell(panel, "lines", 0, 2));
+        assertFalse(editing());
+    }
+
+    @Test
+    void savingWhileACellIsBeingEditedUsesTheTypedValueOrRefusesIt() throws Exception {
+        chooseCustomer();
+        add(A, "1");
+        startEditing(0, "99");
+        Swing.click(panel, "saveSale");
+
+        assertEquals(1, prompts.problems.size());
+        assertEquals("0", fixture.query("SELECT count(*) FROM sale"));
+        assertEquals(1, Swing.cell(panel, "lines", 0, 2));
+        assertFalse(editing());
+
+        startEditing(0, "4");
+        Swing.click(panel, "saveSale");
+
+        assertEquals("4", fixture.query("SELECT quantity FROM sale_item"));
+        assertEquals("1", fixture.query("SELECT stock FROM book WHERE isbn = '" + A + "'"));
+    }
+
+    @Test
+    void aRefreshWhileEditingKeepsTheEntryOnItsOwnLineOrRefusesIt() {
+        add(A, "1");
+        add(B, "1");
+        startEditing(1, "3");
+        Swing.click(panel, "find");
+
+        assertEquals(1, Swing.cell(panel, "lines", 0, 2));
+        assertEquals(3, Swing.cell(panel, "lines", 1, 2));
+        assertFalse(editing());
+        assertEquals(List.of(), prompts.problems);
+
+        startEditing(0, "abc");
+        Swing.click(panel, "find");
+
+        assertEquals(1, Swing.cell(panel, "lines", 0, 2));
+        assertEquals(3, Swing.cell(panel, "lines", 1, 2));
+        assertFalse(editing());
+        assertEquals(1, prompts.problems.size());
+        assertTrue(prompts.problems.get(0).contains("Book A"), prompts.problems.get(0));
     }
 }

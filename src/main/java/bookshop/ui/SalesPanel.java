@@ -26,6 +26,7 @@ import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.ButtonGroup;
+import javax.swing.DefaultCellEditor;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -39,8 +40,11 @@ import javax.swing.table.DefaultTableCellRenderer;
 /** The Sales tab: find and void sales, and type a new sale that survives tab switches until saved or reset. */
 class SalesPanel extends JPanel implements Reloadable {
 
-    /** What one refresh shows: sales for the current search, and the active customers and books. */
-    record Snapshot(List<SaleRow> sales, List<Customer> customers, List<Book> books) {
+    /**
+     * What one refresh shows: the active customers and books, and the sales for the current search. When the
+     * search text is not valid, {@code sales} is null and {@code searchError} says why; the rest is still fresh.
+     */
+    record Snapshot(List<SaleRow> sales, String searchError, List<Customer> customers, List<Book> books) {
     }
 
     private static final String[] HEADERS = {
@@ -69,7 +73,7 @@ class SalesPanel extends JPanel implements Reloadable {
     private final JButton reset = button("Reset", "reset", 'e');
     private final RowsModel model = new RowsModel(HEADERS, TYPES);
     private final JTable table = new JTable(model);
-    private final NewSaleLines lines = new NewSaleLines();
+    private final NewSaleLines lines = new NewSaleLines(this::idle);
     private final JTable linesTable = new JTable(lines.model);
     private final PickerBox<Customer> customerBox = new PickerBox<>("customer", Customer::id,
             c -> c.id() + " - " + c.name());
@@ -88,6 +92,11 @@ class SalesPanel extends JPanel implements Reloadable {
     private Integer pendingId;
     /** Why the last save was refused; told to the user together with what the next load finds. */
     private String pendingNotice;
+    /**
+     * The user pressed Find or Enter and has not yet had an answer. An invalid search text is explained only
+     * then, so a tab change or a failed save never repeats it. Kept by loads that a newer load replaces.
+     */
+    private boolean searchAsked;
 
     SalesPanel(SaleStore sales, CustomerStore customers, BookStore books, Staff staff) {
         super(new BorderLayout(0, 8));
@@ -180,6 +189,7 @@ class SalesPanel extends JPanel implements Reloadable {
         linesTable.setFillsViewportHeight(true);
         linesTable.setRowHeight(22);
         linesTable.setPreferredScrollableViewportSize(new Dimension(800, 88));
+        linesTable.getColumnModel().getColumn(NewSaleLines.QTY).setCellEditor(new QtyEditor());
         int[] widths = {110, 280, 50, 90, 110, 160};
         for (int i = 0; i < widths.length; i++) {
             linesTable.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
@@ -205,8 +215,8 @@ class SalesPanel extends JPanel implements Reloadable {
             }
         });
         linesTable.getSelectionModel().addListSelectionListener(e -> updateButtons());
-        find.addActionListener(e -> reload());
-        search.addActionListener(e -> reload());
+        find.addActionListener(e -> ask());
+        search.addActionListener(e -> ask());
         clear.addActionListener(e -> {
             search.setText("");
             reload();
@@ -224,9 +234,22 @@ class SalesPanel extends JPanel implements Reloadable {
     void workFinished() {
     }
 
-    /** Runs off the event thread. */
+    /** Runs off the event thread. A bad search text does not stop the pickers and prices from refreshing. */
     Snapshot snapshot(SaleSearch find) throws SQLException {
-        return new Snapshot(sales.search(find), customers.search(""), books.search(""));
+        List<SaleRow> found = null;
+        String searchError = null;
+        try {
+            found = sales.search(find);
+        } catch (ValidationException e) {
+            searchError = e.getMessage();
+        }
+        return new Snapshot(found, searchError, customers.search(""), books.search(""));
+    }
+
+    /** Find or Enter: reload, and explain the search text if it is not valid. */
+    private void ask() {
+        searchAsked = true;
+        reload();
     }
 
     /** One background load of the sales for the current search plus the pickers' data. */
@@ -251,6 +274,7 @@ class SalesPanel extends JPanel implements Reloadable {
     }
 
     private <V> void run(Callable<V> work, Consumer<V> onSuccess, Consumer<Throwable> onFailure) {
+        finishEdit();
         inFlight++;
         updateButtons();
         Background.run(work, value -> {
@@ -275,13 +299,15 @@ class SalesPanel extends JPanel implements Reloadable {
         workFinished();
     }
 
+    /** The newest load failed for good: nothing is left to select, and the save notice is not lost. */
     private void loadFailed(Throwable error) {
-        pendingNotice = null;
-        if (error instanceof ValidationException) {
-            reject("search", error.getMessage());
-        } else {
-            prompts.error(this, error);
+        pendingId = null;
+        searchAsked = false;
+        if (pendingNotice != null) {
+            prompts.invalid(this, pendingNotice);
+            pendingNotice = null;
         }
+        prompts.error(this, error);
     }
 
     private void show(Snapshot shot) {
@@ -290,6 +316,11 @@ class SalesPanel extends JPanel implements Reloadable {
             news.add(pendingNotice);
             pendingNotice = null;
         }
+        if (shot.searchError() != null && searchAsked) {
+            news.add(shot.searchError() + " The list shows the last result.");
+            search.requestFocusInWindow();
+        }
+        searchAsked = false;
         showSales(shot.sales());
         Integer chosen = customerBox.selectedId();
         customerBox.setItems(shot.customers());
@@ -303,9 +334,15 @@ class SalesPanel extends JPanel implements Reloadable {
         if (!news.isEmpty()) {
             prompts.invalid(this, String.join("\n", news));
         }
+        lines.told();
     }
 
+    /** A null list means the search text was not valid: the last list stays. */
     private void showSales(List<SaleRow> found) {
+        if (found == null) {
+            pendingId = null;
+            return;
+        }
         Integer keep = pendingId != null ? pendingId : selectedId();
         pendingId = null;
         items = found;
@@ -354,6 +391,9 @@ class SalesPanel extends JPanel implements Reloadable {
     }
 
     private void addLine() {
+        if (!finishEdit()) {
+            return;
+        }
         Book book = bookBox.selected();
         if (book == null) {
             reject("bookFilter", "Choose a book to add.");
@@ -374,6 +414,7 @@ class SalesPanel extends JPanel implements Reloadable {
     }
 
     private void removeLine() {
+        finishEdit();
         int row = linesTable.getSelectedRow();
         if (row >= 0) {
             lines.remove(row);
@@ -382,6 +423,9 @@ class SalesPanel extends JPanel implements Reloadable {
     }
 
     private void saveSale() {
+        if (!finishEdit()) {
+            return;
+        }
         Customer customer = customerBox.selected();
         if (customer == null) {
             reject("customerFilter", "Choose a customer.");
@@ -389,6 +433,9 @@ class SalesPanel extends JPanel implements Reloadable {
             reject("bookFilter", "Add at least one book to the sale.");
         } else if (lines.hasBlocked()) {
             reject("lines", "Some lines cannot be sold (see the Note column). Remove them or fix the quantity first.");
+        } else if (lines.hasUnannounced()) {
+            reject("lines", lines.priceNotice());
+            lines.told();
         } else {
             var inputs = lines.inputs();
             run(() -> sales.save(customer.id(), staff.id(), inputs), this::saved, this::saveFailed);
@@ -417,6 +464,7 @@ class SalesPanel extends JPanel implements Reloadable {
     }
 
     private void reset() {
+        finishEdit();
         if (lines.isEmpty() || prompts.confirm(this, "Discard the customer and the lines of this sale?")) {
             lines.clear();
             quantity.setText("1");
@@ -440,8 +488,57 @@ class SalesPanel extends JPanel implements Reloadable {
         }
     }
 
+    private boolean idle() {
+        return inFlight == 0;
+    }
+
+    /**
+     * Commits the Qty cell being edited, through the same check as typing Enter. If the typed value is refused
+     * (a message was shown) the editor is closed and the old value stays; returns false then. Called before any
+     * work starts, so lines are never rebuilt under an open editor, and cell editing is refused while busy.
+     */
+    private boolean finishEdit() {
+        if (!linesTable.isEditing()) {
+            return true;
+        }
+        var editor = linesTable.getCellEditor();
+        if (editor.stopCellEditing()) {
+            return true;
+        }
+        editor.cancelCellEditing();
+        return false;
+    }
+
+    /** The Qty cell editor. It remembers the book, not the row, and checks the number against the line's stock. */
+    private final class QtyEditor extends DefaultCellEditor {
+        private int bookId;
+
+        QtyEditor() {
+            super(named(new JTextField(), "qtyEditor"));
+            ((JTextField) getComponent()).setHorizontalAlignment(JTextField.RIGHT);
+        }
+
+        @Override
+        public Component getTableCellEditorComponent(JTable table, Object value, boolean selected, int row, int column) {
+            bookId = lines.bookIdAt(row);
+            return super.getTableCellEditorComponent(table, value, selected, row, column);
+        }
+
+        @Override
+        public boolean stopCellEditing() {
+            String problem = lines.setQuantity(bookId, ((JTextField) getComponent()).getText());
+            if (problem != null) {
+                prompts.invalid(SalesPanel.this, problem);
+                return false;
+            }
+            showTotal();
+            cancelCellEditing(); // the number is already applied
+            return true;
+        }
+    }
+
     private void updateButtons() {
-        boolean idle = inFlight == 0;
+        boolean idle = idle();
         for (JButton button : List.of(find, clear, addLine, saveSale, reset)) {
             button.setEnabled(idle);
         }

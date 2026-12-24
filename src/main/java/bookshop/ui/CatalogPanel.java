@@ -147,6 +147,7 @@ abstract class CatalogPanel<T> extends JPanel implements Reloadable {
             }
         }, error -> {
             if (mine == loadSeq) {
+                pendingId = null; // the newest load failed for good: nothing is left to select
                 prompts.error(this, error);
             }
         });

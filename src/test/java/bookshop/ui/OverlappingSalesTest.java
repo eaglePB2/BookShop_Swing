@@ -23,6 +23,7 @@ class OverlappingSalesTest {
         private final Map<String, CountDownLatch> open = new ConcurrentHashMap<>();
         private final Map<String, CountDownLatch> started = new ConcurrentHashMap<>();
         private final Semaphore finished = new Semaphore(0);
+        private final java.util.Set<String> failing = ConcurrentHashMap.newKeySet();
 
         GatedSales(SalesFixture f) {
             super(f.sales, f.customers, f.books, f.staff);
@@ -31,6 +32,14 @@ class OverlappingSalesTest {
         void hold(String text) {
             started.put(text, new CountDownLatch(1));
             open.put(text, new CountDownLatch(1));
+        }
+
+        void failOn(String text) {
+            failing.add(text);
+        }
+
+        void stopFailing() {
+            failing.clear();
         }
 
         void release(String text) {
@@ -56,6 +65,9 @@ class OverlappingSalesTest {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
+            if (failing.contains(find.text())) {
+                throw new SQLException("boom");
+            }
             return super.snapshot(find);
         }
 
@@ -67,6 +79,7 @@ class OverlappingSalesTest {
 
     private SalesFixture fixture;
     private GatedSales panel;
+    private final FakePrompts prompts = new FakePrompts();
 
     @BeforeEach
     void setUp() throws Exception {
@@ -78,7 +91,7 @@ class OverlappingSalesTest {
         fixture.sales.save(siti, fixture.staff.id(), List.of(new bookshop.model.SaleLineInput(
                 fixture.bookB, 1, new java.math.BigDecimal("3.00"))));
         panel = Swing.onEdt(() -> new GatedSales(fixture));
-        panel.prompts = new FakePrompts();
+        panel.prompts = prompts;
     }
 
     private static void enter(GatedSales panel, String text) {
@@ -129,5 +142,44 @@ class OverlappingSalesTest {
         panel.awaitFinished();
         assertEquals(0, Swing.onEdt(() -> Swing.find(panel, "table", JTable.class).getSelectedRow()));
         assertEquals(2, Swing.rows(panel));
+    }
+
+    @Test
+    void theNewSaleIsNotSelectedLaterWhenTheLoadThatShouldHaveSelectedItFailed() throws Exception {
+        Swing.onEdt(panel::reload);
+        panel.awaitFinished();
+        Swing.type(panel, "customerFilter", "Aiman");
+        Swing.type(panel, "bookFilter", "9780000000011");
+        Swing.click(panel, "addLine");
+        panel.failOn("");
+        Swing.onEdt(() -> Swing.find(panel, "saveSale", javax.swing.AbstractButton.class).doClick());
+        panel.awaitFinished();
+        panel.awaitFinished();
+        assertEquals(1, prompts.errors.size());
+
+        panel.stopFailing();
+        Swing.onEdt(panel::reload);
+        panel.awaitFinished();
+
+        assertEquals(3, Swing.rows(panel));
+        assertEquals(-1, Swing.onEdt(() -> Swing.find(panel, "table", JTable.class).getSelectedRow()));
+    }
+
+    @Test
+    void aCellCannotBeEditedWhileWorkIsRunning() throws Exception {
+        Swing.onEdt(panel::reload);
+        panel.awaitFinished();
+        Swing.type(panel, "bookFilter", "9780000000011");
+        Swing.click(panel, "addLine");
+        panel.hold("");
+        Swing.onEdt(panel::reload);
+        panel.awaitStarted("");
+
+        JTable lines = Swing.find(panel, "lines", JTable.class);
+        assertEquals(false, Swing.onEdt(() -> lines.editCellAt(0, 2)));
+
+        panel.release("");
+        panel.awaitFinished();
+        assertEquals(true, Swing.onEdt(() -> lines.editCellAt(0, 2)));
     }
 }

@@ -104,9 +104,16 @@ class PanelSnapshots {
             Swing.type(panel, "quantity", "2");
             Swing.click(panel, "addLine");
         }
-        TestDatabase.execute(f.database, "UPDATE book SET stock = 1 WHERE isbn = '9780000000035'");
+        // The third book is both short of stock and at a new price: the Note column shows both.
+        TestDatabase.execute(f.database, "UPDATE book SET stock = 1, price = 1300.00 WHERE isbn = '9780000000035'");
         Swing.click(panel, "find");
         paintSales(panel, "p3-sales-new-sale.png");
+        Swing.onEdt(() -> {
+            JTable lines = Swing.find(panel, "lines", JTable.class);
+            lines.editCellAt(0, 2);
+            ((javax.swing.JTextField) lines.getEditorComponent()).setText("7");
+        });
+        paintSales(panel, "p3-sales-qty-edit.png");
     }
 
     private static void seedSales(SalesFixture f) throws SQLException {

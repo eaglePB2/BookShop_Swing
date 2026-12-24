@@ -79,6 +79,23 @@ class OverlappingLoadsTest {
     }
 
     @Test
+    void theRowToSelectIsDroppedWhenTheNewestLoadFailsForGood() throws InterruptedException {
+        FakePrompts prompts = new FakePrompts();
+        panel.prompts = prompts;
+        Swing.type(panel, "search", "boom");
+        Swing.onEdt(() -> panel.load("y".hashCode(), true));
+        panel.awaitFinished();
+        assertEquals(1, prompts.errors.size());
+
+        enter(panel, "y");
+        panel.awaitFinished();
+
+        assertEquals(1, Swing.rows(panel));
+        assertEquals(-1, Swing.onEdt(() -> Swing.find(panel, "table", JTable.class).getSelectedRow()));
+        assertEquals("Adding", Swing.onEdt(() -> Swing.find(panel, "mode", JLabel.class).getText()));
+    }
+
+    @Test
     void anOlderAnswerArrivingAfterANewerOneIsNotShown() throws InterruptedException {
         panel.hold("old");
         panel.hold("new");

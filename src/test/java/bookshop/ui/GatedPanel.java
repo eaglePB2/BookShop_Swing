@@ -47,6 +47,9 @@ final class GatedPanel extends CatalogPanel<String> {
 
     @Override
     List<String> rows(String text) throws InterruptedException {
+        if (text.equals("boom")) {
+            throw new IllegalStateException("boom");
+        }
         started.computeIfAbsent(text, t -> new CountDownLatch(1)).countDown();
         CountDownLatch gate = open.get(text);
         if (gate != null) {

@@ -151,6 +151,45 @@ class SaleStoreTest {
     }
 
     @Test
+    void theSaleRecordsTheStaffMemberWhoMadeIt() throws SQLException {
+        TestDatabase.execute(database, "INSERT INTO staff (username, password_hash) VALUES ('other', 'x')");
+        int other = Integer.parseInt(TestDatabase.query(database, "SELECT id FROM staff WHERE username = 'other'"));
+        store.save(customer, other, List.of(line(bookA, 1, "10.50")));
+
+        assertEquals(String.valueOf(other), TestDatabase.query(database, "SELECT staff_id FROM sale"));
+        assertEquals(1, Integer.parseInt(TestDatabase.query(database, "SELECT count(*) FROM staff WHERE id <> " + other)));
+    }
+
+    @Test
+    void savesWithTheSameBooksInOppositeOrderBothSucceedWithoutDeadlock() throws Exception {
+        TestDatabase.execute(database, "UPDATE book SET stock = 40");
+        for (int round = 0; round < 10; round++) {
+            List<Object> outcomes = race(
+                    () -> store.save(customer, staff, List.of(line(bookA, 1, "10.50"), line(bookB, 1, "3.00"))),
+                    () -> store.save(customer, staff, List.of(line(bookB, 1, "3.00"), line(bookA, 1, "10.50"))));
+            assertEquals(2, outcomes.stream().filter(o -> o instanceof Integer).count(), outcomes.toString());
+        }
+        assertEquals(20, 40 - stock(bookA));
+        assertEquals(20, 40 - stock(bookB));
+        assertEquals("20", count("sale"));
+    }
+
+    @Test
+    void oppositeOrderSavesOfTheLastCopiesLetOneWinAndRollTheOtherBackWholly() throws Exception {
+        TestDatabase.execute(database, "UPDATE book SET stock = 1");
+        List<Object> outcomes = race(
+                () -> store.save(customer, staff, List.of(line(bookA, 1, "10.50"), line(bookB, 1, "3.00"))),
+                () -> store.save(customer, staff, List.of(line(bookB, 1, "3.00"), line(bookA, 1, "10.50"))));
+
+        assertEquals(1, outcomes.stream().filter(o -> o instanceof Integer).count(), outcomes.toString());
+        assertEquals(1, outcomes.stream().filter(o -> o instanceof SaleStore.SaleRefusedException).count());
+        assertEquals(0, stock(bookA));
+        assertEquals(0, stock(bookB));
+        assertEquals("1", count("sale"));
+        assertEquals("2", count("sale_item"));
+    }
+
+    @Test
     void voidReturnsStockAndASecondVoidChangesNothing() throws SQLException {
         int id = store.save(customer, staff, List.of(line(bookA, 2, "10.50"), line(bookB, 3, "3.00")));
 

@@ -4,7 +4,7 @@ import java.util.List;
 import javax.swing.table.AbstractTableModel;
 
 /** Read-only table data. Typed columns make numbers sort as numbers. */
-final class RowsModel extends AbstractTableModel {
+class RowsModel extends AbstractTableModel {
 
     private final String[] headers;
     private final Class<?>[] types;
