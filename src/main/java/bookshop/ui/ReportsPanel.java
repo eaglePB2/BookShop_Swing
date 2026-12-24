@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
@@ -52,19 +53,23 @@ class ReportsPanel extends WorkPanel {
 
     private static final String[] HEADERS = {"ISBN", "Title", "Author", "Category", "Stock"};
     private static final Class<?>[] TYPES = {String.class, String.class, String.class, String.class, Integer.class};
-    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final DateTimeFormatter ISO_DAY = DateTimeFormatter.ISO_LOCAL_DATE;
 
     FileChooser files = FileChooser.DIALOG;
+    /** The day the quick buttons count from, read at each click. */
+    java.util.function.Supplier<LocalDate> today = LocalDate::now;
 
     private final ReportStore reports;
     private final BookStore books;
     private final CustomerStore customers;
 
-    private final JTextField from = named(new JTextField(DAY.format(LocalDate.now().withDayOfMonth(1)), 9), "from");
-    private final JTextField to = named(new JTextField(DAY.format(LocalDate.now()), 9), "to");
+    private final JTextField from = named(new JTextField(Days.format(LocalDate.now().withDayOfMonth(1)), 9), "from");
+    private final JTextField to = named(new JTextField(Days.format(LocalDate.now()), 9), "to");
     private final JTextField limit = named(new JTextField("5", 5), "limit");
     private final JButton show = button("Show", "find", 'S');
+    private final JButton showToday = button("Today", "today", 'y');
+    private final JButton showThisMonth = button("This month", "thisMonth", 'M');
+    private final JButton showLastMonth = button("Last month", "lastMonth", 'o');
     private final JButton exportBooks = button("Export books\u2026", "exportBooks", 'B');
     private final JButton exportCustomers = button("Export customers\u2026", "exportCustomers", 'C');
     private final JButton exportSales = button("Export sales\u2026", "exportSales", 'a');
@@ -101,6 +106,7 @@ class ReportsPanel extends WorkPanel {
         }
         JPanel box = section("Sales totals", true);
         box.add(row(label("From (dd/MM/yyyy):", 'F', from), from, label("To:", 'T', to), to, show));
+        box.add(row(showToday, showThisMonth, showLastMonth));
         box.add(row(salesCount, booksSold, amount));
         box.add(row(new JLabel("Voided sales are not counted.")));
         return box;
@@ -130,6 +136,10 @@ class ReportsPanel extends WorkPanel {
         from.addActionListener(e -> ask());
         to.addActionListener(e -> ask());
         limit.addActionListener(e -> ask());
+        showToday.addActionListener(e -> pick(day -> day, day -> day));
+        showThisMonth.addActionListener(e -> pick(day -> day.withDayOfMonth(1), day -> day));
+        showLastMonth.addActionListener(e -> pick(day -> day.minusMonths(1).withDayOfMonth(1),
+                day -> day.withDayOfMonth(1).minusDays(1)));
         exportBooks.addActionListener(e -> export("books", CsvFile.suggestedName("books", LocalDate.now()), this::booksTable));
         exportCustomers.addActionListener(e -> export("customers", CsvFile.suggestedName("customers", LocalDate.now()), this::customersTable));
         exportSales.addActionListener(e -> exportSalesCsv());
@@ -168,6 +178,17 @@ class ReportsPanel extends WorkPanel {
         reload();
     }
 
+    /** A quick button: fills both days, then the same path as Show (a bad limit is explained, old figures stay). */
+    private void pick(UnaryOperator<LocalDate> first, UnaryOperator<LocalDate> last) {
+        if (!idle()) {
+            return;
+        }
+        LocalDate now = today.get();
+        from.setText(Days.format(first.apply(now)));
+        to.setText(Days.format(last.apply(now)));
+        ask();
+    }
+
     /** Reloads from what is typed now. Text that is not valid is left alone without a message: the old figures stay. */
     @Override
     public void reload() {
@@ -192,7 +213,7 @@ class ReportsPanel extends WorkPanel {
     @Override
     void updateButtons() {
         boolean idle = idle();
-        for (Component part : List.of(show, exportBooks, exportCustomers, exportSales)) {
+        for (Component part : List.of(show, showToday, showThisMonth, showLastMonth, exportBooks, exportCustomers, exportSales)) {
             part.setEnabled(idle);
         }
     }

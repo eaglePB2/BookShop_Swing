@@ -245,6 +245,20 @@ class SalesPanelTest {
         assertEquals(List.of(), prompts.errors);
     }
 
+    @Test
+    void theDateSearchTakesShortDaysAndRefusesTheRest() {
+        useDateSearch();
+        for (String ok : new String[] {"1/12/2026", "01/12/2026"}) {
+            Swing.search(panel, ok);
+        }
+        assertEquals(List.of(), prompts.problems);
+        for (String bad : new String[] {"1/12/26", "001/12/2026", "31/2/2026"}) {
+            Swing.search(panel, bad);
+        }
+        assertEquals(3, prompts.problems.size());
+        assertTrue(prompts.problems.get(2).contains("dd/MM/yyyy"));
+    }
+
     // ---- QA-BS-P3-01: a bad search text must not stop the refresh or hide a save refusal
 
     private void useDateSearch() {

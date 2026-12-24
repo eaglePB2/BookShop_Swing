@@ -20,7 +20,7 @@ Log in, then use the four tabs.
 - **Sales:** search sales by customer name, customer ID or date. To enter a sale, choose a customer, add books and quantities, check the total and save. Select a sale and choose Void to cancel it; the books go back into stock. To correct a sale, void it and enter it again.
 - **Customers:** add, edit or remove customers (removed ones are hidden, their old sales stay). Phone numbers use a country picker and digits only.
 - **Books:** add, edit or remove books; search by ISBN, title or author.
-- **Reports:** sales totals for a range of dates (dd/MM/yyyy, both days included, voided sales not counted) and a list of books that are low on stock. Press Show or Enter to update both.
+- **Reports:** sales totals for a range of dates (both days included, voided sales not counted; type dates day first, short ones such as 1/12/2026 work, or press Today, This month or Last month) and a list of books that are low on stock. Press Show or Enter to update both.
 
 ### Export to CSV
 On Reports, "Export books...", "Export customers..." and "Export sales..." save a CSV file you can open in Excel.

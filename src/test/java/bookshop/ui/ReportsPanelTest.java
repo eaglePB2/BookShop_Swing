@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import bookshop.db.Days;
 import bookshop.db.ReportStore;
 import bookshop.export.CsvWriteException;
 import bookshop.model.SaleLineInput;
@@ -157,6 +158,129 @@ class ReportsPanelTest {
         assertEquals("02/01/2099", Swing.text(panel, "from"));
         assertEquals("Sales: 1", label("salesCount"));
         assertEquals(2, Swing.rows(panel));
+    }
+
+    // ---- quick date buttons
+
+    private void clickOn(LocalDate day, String button) {
+        Swing.onEdt(() -> panel.today = () -> day);
+        Swing.click(panel, button);
+    }
+
+    private void assertDays(String from, String to) {
+        assertEquals(from, Swing.text(panel, "from"));
+        assertEquals(to, Swing.text(panel, "to"));
+    }
+
+    @Test
+    void todayThisMonthAndLastMonthFillTheDaysAndLoadAtOnce() throws Exception {
+        sell(f.bookA, 2, "10.50");
+        LocalDate now = LocalDate.now();
+        clickOn(LocalDate.of(2020, 5, 17), "today");
+        assertDays("17/05/2020", "17/05/2020");
+        assertEquals("Sales: 0", label("salesCount"));
+        clickOn(now, "today");
+        assertDays(Days.format(now), Days.format(now));
+        assertEquals("Sales: 1", label("salesCount"));
+        assertEquals("Total: RM 21.00", label("amount"));
+        clickOn(LocalDate.of(2020, 5, 17), "thisMonth");
+        assertDays("01/05/2020", "17/05/2020");
+        clickOn(now, "thisMonth");
+        assertEquals("Sales: 1", label("salesCount"));
+        clickOn(now, "lastMonth");
+        assertEquals("Sales: 0", label("salesCount"));
+        assertEquals(List.of(), prompts.problems);
+    }
+
+    @Test
+    void lastMonthHandlesTheFirstJanuaryAndLeapYears() {
+        Object[][] cases = {
+            {LocalDate.of(2026, 1, 1), "01/12/2025", "31/12/2025"},
+            {LocalDate.of(2026, 3, 1), "01/02/2026", "28/02/2026"},
+            {LocalDate.of(2028, 3, 15), "01/02/2028", "29/02/2028"},
+            {LocalDate.of(2028, 3, 31), "01/02/2028", "29/02/2028"},
+            {LocalDate.of(2026, 12, 25), "01/11/2026", "30/11/2026"}};
+        for (Object[] c : cases) {
+            clickOn((LocalDate) c[0], "lastMonth");
+            assertDays((String) c[1], (String) c[2]);
+        }
+    }
+
+    @Test
+    void thisMonthOnTheFirstAndOnALeapMarchFirst() {
+        clickOn(LocalDate.of(2028, 3, 1), "thisMonth");
+        assertDays("01/03/2028", "01/03/2028");
+        clickOn(LocalDate.of(2028, 2, 29), "thisMonth");
+        assertDays("01/02/2028", "29/02/2028");
+    }
+
+    @Test
+    void theDayIsReadAtEachClickNotWhenTheTabWasBuilt() {
+        clickOn(LocalDate.of(2030, 1, 31), "today");
+        assertDays("31/01/2030", "31/01/2030");
+        clickOn(LocalDate.of(2030, 2, 1), "today");
+        assertDays("01/02/2030", "01/02/2030");
+        clickOn(LocalDate.of(2030, 2, 1), "lastMonth");
+        assertDays("01/01/2030", "31/01/2030");
+    }
+
+    @Test
+    void aBadLimitIsExplainedTheNewDaysStayAndTheOldFiguresStay() throws Exception {
+        sell(f.bookA, 2, "10.50");
+        load();
+        Swing.type(panel, "limit", "-1");
+        clickOn(LocalDate.of(2020, 5, 17), "today");
+        assertEquals(1, prompts.problems.size());
+        assertTrue(prompts.problems.get(0).contains("limit"));
+        assertDays("17/05/2020", "17/05/2020");
+        assertEquals("-1", Swing.text(panel, "limit"));
+        assertEquals("Sales: 1", label("salesCount"));
+    }
+
+    @Test
+    void theQuickButtonsAreDisabledWhileBusyAndDoNothingIfClicked() throws Exception {
+        Gated gated = Swing.onEdt(() -> new Gated(f));
+        use(gated);
+        gated.holdLimit = 5;
+        Swing.onEdt(gated::reload);
+        assertTrue(gated.started.await(5, TimeUnit.SECONDS));
+        String before = Swing.text(gated, "from");
+        for (String name : List.of("today", "thisMonth", "lastMonth")) {
+            assertFalse(Swing.enabled(gated, name), name);
+            Swing.onEdt(() -> {
+                gated.today = () -> LocalDate.of(2020, 5, 17);
+                for (var l : Swing.find(gated, name, javax.swing.JButton.class).getActionListeners()) {
+                    l.actionPerformed(null);
+                }
+            });
+            assertEquals(before, Swing.text(gated, "from"), name);
+        }
+        assertEquals(1, gated.reloads.get());
+        gated.gate.countDown();
+        assertTrue(gated.finished.tryAcquire(5, TimeUnit.SECONDS));
+        Swing.settle(gated);
+        assertTrue(Swing.enabled(gated, "today") && Swing.enabled(gated, "thisMonth") && Swing.enabled(gated, "lastMonth"));
+    }
+
+    @Test
+    void shortTypedDaysWorkAndTheOthersAreExplainedOnReports() throws Exception {
+        sell(f.bookA, 1, "10.50");
+        LocalDate now = LocalDate.now();
+        Swing.type(panel, "from", "1/1/" + now.getYear());
+        Swing.type(panel, "to", Days.format(now));
+        Swing.click(panel, "find");
+        assertEquals(List.of(), prompts.problems);
+        assertEquals("Sales: 1", label("salesCount"));
+        String[][] bad = {{"from", "1/12/26", "From date"}, {"to", "001/12/2026", "To date"},
+            {"to", "31/2/2026", "To date"}};
+        for (String[] c : bad) {
+            Swing.type(panel, c[0], c[1]);
+            Swing.click(panel, "find");
+            assertTrue(prompts.problems.get(prompts.problems.size() - 1).contains(c[2]), c[1]);
+            assertEquals(c[1], Swing.text(panel, c[0]));
+            Swing.type(panel, c[0], Days.format(now));
+        }
+        assertEquals("Sales: 1", label("salesCount"));
     }
 
     @Test
@@ -374,7 +498,7 @@ class ReportsPanelTest {
     }
 
     private boolean anyEnabled() {
-        return Stream.of("find", "exportBooks", "exportCustomers", "exportSales")
+        return Stream.of("find", "today", "thisMonth", "lastMonth", "exportBooks", "exportCustomers", "exportSales")
                 .anyMatch(n -> CatalogPanel.byName(panel, n) instanceof javax.swing.AbstractButton b && b.isEnabled());
     }
 

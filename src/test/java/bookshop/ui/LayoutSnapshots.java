@@ -24,9 +24,13 @@ class LayoutSnapshots {
     private MainTabs tabs;
 
     private void paint(JComponent panel, String file) throws IOException {
-        BufferedImage image = new BufferedImage(984, 611, BufferedImage.TYPE_INT_RGB);
+        paint(panel, file, 984);
+    }
+
+    private void paint(JComponent panel, String file, int width) throws IOException {
+        BufferedImage image = new BufferedImage(width, 611, BufferedImage.TYPE_INT_RGB);
         Swing.onEdt(() -> {
-            tabs.setSize(984, 611);
+            tabs.setSize(width, 611);
             tabs.setSelectedComponent(panel);
             JTable table = Swing.find(panel, "table", JTable.class);
             ((JScrollPane) table.getParent().getParent()).setColumnHeaderView(table.getTableHeader());
@@ -48,6 +52,15 @@ class LayoutSnapshots {
             paintAll();
         } finally {
             UIManager.setLookAndFeel(previous);
+        }
+    }
+
+    /** Every named control is showing and ends inside the panel width (less the tab border). */
+    private static void assertWithin(JComponent panel, int width, String... names) {
+        for (String name : names) {
+            java.awt.Component c = Swing.find(panel, name, java.awt.Component.class);
+            java.awt.Point at = Swing.onEdt(() -> javax.swing.SwingUtilities.convertPoint(c.getParent(), c.getX(), c.getY(), panel));
+            org.junit.jupiter.api.Assertions.assertTrue(c.isVisible() && at.x + c.getWidth() <= width, name + " is cut off");
         }
     }
 
@@ -94,6 +107,10 @@ class LayoutSnapshots {
         paint(customers, "p5-customers-old-phone.png");
         paint(sales, "p5-sales.png");
         paint(reports, "p5-reports.png");
+        Swing.settle(reports);
+        paint(reports, "p6-reports.png");
+        paint(reports, "p6-reports-narrow.png", 800);
+        assertWithin(reports, 800 - 40, "from", "to", "find", "today", "thisMonth", "lastMonth", "exportSales");
         for (JComponent panel : new JComponent[] {sales, customers, books, reports}) {
             Swing.settle(panel);
         }

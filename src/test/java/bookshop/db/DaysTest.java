@@ -19,12 +19,23 @@ class DaysTest {
 
     @Test
     void rejectsBadTextNamingTheField() {
-        for (String bad : new String[] {"29/02/2027", "2026-03-09", "", "abc", "1/1/2026"}) {
+        for (String bad : new String[] {"29/02/2027", "2026-03-09", "", "abc", "1/1/26", "001/12/2026", "1/012/2026", "31/2/2026", "1/12/20266", "1-12-2026"}) {
             ValidationException from = assertThrows(ValidationException.class, () -> Days.parseFrom(bad));
             assertEquals("from", from.field());
             assertEquals(true, from.getMessage().startsWith("From date"));
             assertEquals("to", assertThrows(ValidationException.class, () -> Days.parseTo(bad)).field());
         }
+    }
+
+    @Test
+    void shortAndLongDaysMeanTheSameDay() {
+        LocalDate day = LocalDate.of(2026, 12, 1);
+        for (String text : new String[] {"1/12/2026", "01/12/2026", "1/12/2026 ", "01/12/2026"}) {
+            assertEquals(day, Days.parseFrom(text), text);
+        }
+        assertEquals(LocalDate.of(2026, 2, 1), Days.parseTo("1/2/2026"));
+        assertEquals(LocalDate.of(2028, 2, 29), Days.parseTo("29/2/2028"));
+        assertEquals("01/02/2026", Days.format(LocalDate.of(2026, 2, 1)));
     }
 
     @Test

@@ -108,8 +108,7 @@ class MatchingTablesTest {
             throw new IllegalStateException("no old phone customer");
         });
         Swing.selectRow(customers, old);
-        assertTrue(Swing.onEdt(() -> Swing.find(customers, "oldPhoneValue", javax.swing.JLabel.class).isShowing()
-                || !Swing.find(customers, "oldPhoneValue", javax.swing.JLabel.class).getText().isEmpty()));
+        assertTrue(Swing.onEdt(() -> Swing.find(customers, "oldPhone", javax.swing.JPanel.class).isVisible()));
         assertEquals(before, scrollBounds(customers, size), "selecting an old phone customer moved the table");
         assertMatch("old phone value");
     }
