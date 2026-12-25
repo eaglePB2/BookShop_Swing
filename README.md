@@ -27,7 +27,7 @@ All names, phone numbers, books and sales in the screenshots are made up.
 
 ## What I built
 
-- Rebuilt a text-file Java Swing mockup as a working app on a real database (see [original project history](#original-project-history)).
+- Rebuilt my school project, a Java Swing mockup that kept its data in text files, as a working app on a real database (see [original project history](#original-project-history)).
 - **Sales:** pick a customer, add books, check the running total and save. Saving a sale and reducing the stock happen in one transaction, so a sale can never take more books than there are.
 - **Voiding instead of deleting:** a voided sale stays on record and its books go back into stock.
 - **Books and customers:** add, edit, search and remove. Removed ones are hidden, but stay on their old sales.
@@ -99,8 +99,8 @@ docker compose -f compose.test.yaml down
 
 ## Original project history
 
-The old app kept its data in text files. It was removed once the rebuild replaced it, but it is still in the git history. Browse it with `git checkout ef274cc`, then return with `git checkout main`.
+The old app was a school project that kept its data in text files. It was removed once the rebuild replaced it, but it is still in the git history. Browse it with `git checkout ef274cc`, then return with `git checkout main`.
 
 ## About this repo
 
-The code is public to read, but it has no licence file, so all rights are reserved.
+School project, rebuilt: the code is public to read, but it is not licensed for reuse (no licence file, so all rights are reserved), and pull requests are not accepted.
