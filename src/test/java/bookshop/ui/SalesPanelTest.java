@@ -24,12 +24,14 @@ class SalesPanelTest {
     private SalesFixture fixture;
     private FakePrompts prompts;
     private SalesPanel panel;
+    private PageMessages page;
 
     @BeforeEach
     void setUp() throws SQLException {
         fixture = new SalesFixture();
         prompts = new FakePrompts();
         panel = fixture.panel(prompts);
+        page = PageMessages.watch(panel);
         Swing.onEdt(panel::reload);
         Swing.settle(panel);
     }
@@ -94,14 +96,17 @@ class SalesPanelTest {
         for (String bad : List.of("0", "-1", "abc", "1.5", "", "6")) {
             add(A, bad);
         }
-        assertEquals(6, prompts.problems.size(), prompts.problems.toString());
-        assertTrue(prompts.problems.get(5).contains("Book A") && prompts.problems.get(5).contains("5"));
+        assertEquals(6, page.log.size(), page.log.toString());
+        assertTrue(page.log.get(5).contains("Book A") && page.log.get(5).contains("5"));
+        assertTrue(page.marked("quantity"));
         assertEquals(0, lineCount());
 
         add(A, "3");
         add(A, "3");
-        assertEquals(7, prompts.problems.size());
-        assertTrue(prompts.problems.get(6).contains("3 already in the list"), prompts.problems.get(6));
+        assertEquals(7, page.log.size());
+        assertTrue(page.log.get(6).contains("3 already in the list"), page.log.get(6));
+        assertTrue(page.marked("quantity"));
+        assertTrue(prompts.problems.isEmpty());
         assertEquals(3, Swing.cell(panel, "lines", 0, 2));
     }
 
@@ -111,7 +116,9 @@ class SalesPanelTest {
         chooseCustomer();
         Swing.click(panel, "saveSale");
 
-        assertEquals(2, prompts.problems.size());
+        assertEquals(2, page.log.size());
+        assertTrue(page.marked("bookFilter"));
+        assertTrue(prompts.problems.isEmpty());
         assertEquals(0, Swing.rows(panel));
     }
 
@@ -136,7 +143,9 @@ class SalesPanelTest {
         assertEquals("only 1 left", Swing.cell(panel, "lines", 1, 5));
         // A flagged line blocks Save without asking the database.
         Swing.click(panel, "saveSale");
-        assertEquals(3, prompts.problems.size());
+        assertEquals(2, prompts.problems.size());
+        assertEquals(1, page.log.size());
+        assertTrue(page.marked("lines"));
         assertEquals("0", fixture.query("SELECT count(*) FROM sale"));
     }
 
@@ -241,7 +250,9 @@ class SalesPanelTest {
         Swing.onEdt(() -> Swing.find(panel, "byDate", javax.swing.AbstractButton.class).setSelected(true));
         Swing.search(panel, "yesterday");
 
-        assertEquals(1, prompts.problems.size());
+        assertEquals(1, page.log.size());
+        assertTrue(page.marked("search"));
+        assertTrue(prompts.problems.isEmpty());
         assertEquals(List.of(), prompts.errors);
     }
 
@@ -252,11 +263,14 @@ class SalesPanelTest {
             Swing.search(panel, ok);
         }
         assertEquals(List.of(), prompts.problems);
+        assertEquals(List.of(), page.log);
         for (String bad : new String[] {"1/12/26", "001/12/2026", "31/2/2026"}) {
             Swing.search(panel, bad);
         }
-        assertEquals(3, prompts.problems.size());
-        assertTrue(prompts.problems.get(2).contains("dd/MM/yyyy"));
+        assertEquals(3, page.log.size());
+        assertTrue(page.log.get(2).contains("dd/MM/yyyy"));
+        assertTrue(page.marked("search"));
+        assertTrue(prompts.problems.isEmpty());
     }
 
     // ---- QA-BS-P3-01: a bad search text must not stop the refresh or hide a save refusal
@@ -287,6 +301,7 @@ class SalesPanelTest {
         assertEquals(1, prompts.problems.size(), prompts.problems.toString());
         assertTrue(prompts.problems.get(0).contains("price changed to RM 11.00"), prompts.problems.get(0));
         assertTrue(prompts.problems.get(0).contains("Nothing was saved"), prompts.problems.get(0));
+        assertTrue(page.log.isEmpty(), "the search text was not asked for, so it is not explained");
         assertEquals(new BigDecimal("11.00"), Swing.cell(panel, "lines", 0, 3));
         assertEquals(3, customerChoices());
         assertEquals(1, Swing.rows(panel));
@@ -301,8 +316,10 @@ class SalesPanelTest {
                 new ReportsPanel(new bookshop.db.ReportStore(fixture.database), fixture.books, fixture.customers)));
         useDateSearch();
         Swing.search(panel, "yesterday");
-        assertEquals(1, prompts.problems.size());
-        assertTrue(prompts.problems.get(0).contains("dd/MM/yyyy"), prompts.problems.get(0));
+        assertEquals(1, page.log.size());
+        assertTrue(page.log.get(0).contains("dd/MM/yyyy"), page.log.get(0));
+        assertTrue(page.marked("search"));
+        assertTrue(prompts.problems.isEmpty());
 
         fixture.customers.add(new CustomerInput("Zed New", "+60 1234569", ""));
         for (int i = 0; i < 2; i++) {
@@ -312,10 +329,12 @@ class SalesPanelTest {
             Swing.settle(panel);
         }
 
-        assertEquals(1, prompts.problems.size(), prompts.problems.toString());
+        assertEquals(1, page.log.size(), page.log.toString());
+        assertTrue(page.marked("search"), "tab changes do not remove the message");
+        assertTrue(prompts.problems.isEmpty());
         assertEquals(3, customerChoices());
         Swing.click(panel, "find");
-        assertEquals(2, prompts.problems.size());
+        assertEquals(2, page.log.size());
     }
 
     // ---- QA-BS-P3-02: a price change is always reported, also on a line short of stock
@@ -333,14 +352,17 @@ class SalesPanelTest {
         assertEquals("only 2 left; price changed", Swing.cell(panel, "lines", 0, 5));
 
         Swing.click(panel, "saveSale");
-        assertEquals(2, prompts.problems.size());
+        assertEquals(1, prompts.problems.size());
+        assertEquals(1, page.log.size());
+        assertTrue(page.marked("lines"));
         assertEquals("0", fixture.query("SELECT count(*) FROM sale"));
 
         assertTrue(editQuantity(0, "2"));
         assertEquals("price changed", Swing.cell(panel, "lines", 0, 5));
         Swing.click(panel, "saveSale");
 
-        assertEquals(2, prompts.problems.size(), prompts.problems.toString());
+        assertEquals(1, prompts.problems.size(), prompts.problems.toString());
+        assertEquals(1, page.log.size());
         assertEquals("11.00", fixture.query("SELECT unit_price FROM sale_item"));
         assertEquals("2", fixture.query("SELECT quantity FROM sale_item"));
     }
@@ -399,6 +421,7 @@ class SalesPanelTest {
         assertEquals("Total: RM 21.00", Swing.onEdt(() -> Swing.find(panel, "total", javax.swing.JLabel.class).getText()));
         Swing.click(panel, "saveSale");
         assertEquals(List.of(), prompts.problems);
+        assertEquals(List.of(), page.log);
         assertEquals("1", fixture.query("SELECT count(*) FROM sale"));
     }
 
@@ -409,10 +432,12 @@ class SalesPanelTest {
             assertFalse(editQuantity(0, bad), bad);
         }
 
-        assertEquals(6, prompts.problems.size(), prompts.problems.toString());
-        for (String message : prompts.problems) {
+        assertEquals(6, page.log.size(), page.log.toString());
+        for (String message : page.log) {
             assertTrue(message.contains("Book A") && message.contains("5"), message);
         }
+        assertTrue(page.marked("lines"));
+        assertTrue(prompts.problems.isEmpty());
         assertEquals(3, Swing.cell(panel, "lines", 0, 2));
         assertFalse(editing());
     }
@@ -424,7 +449,9 @@ class SalesPanelTest {
         startEditing(0, "99");
         Swing.click(panel, "saveSale");
 
-        assertEquals(1, prompts.problems.size());
+        assertEquals(1, page.log.size());
+        assertTrue(page.marked("lines"));
+        assertTrue(prompts.problems.isEmpty());
         assertEquals("0", fixture.query("SELECT count(*) FROM sale"));
         assertEquals(1, Swing.cell(panel, "lines", 0, 2));
         assertFalse(editing());
@@ -454,7 +481,9 @@ class SalesPanelTest {
         assertEquals(1, Swing.cell(panel, "lines", 0, 2));
         assertEquals(3, Swing.cell(panel, "lines", 1, 2));
         assertFalse(editing());
-        assertEquals(1, prompts.problems.size());
-        assertTrue(prompts.problems.get(0).contains("Book A"), prompts.problems.get(0));
+        assertEquals(1, page.log.size());
+        assertTrue(page.log.get(0).contains("Book A"), page.log.get(0));
+        assertTrue(page.marked("lines"));
+        assertTrue(prompts.problems.isEmpty());
     }
 }

@@ -37,6 +37,7 @@ import javax.swing.JPanel;
 import javax.swing.JRadioButton;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
+import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
 import javax.swing.table.DefaultTableCellRenderer;
@@ -83,6 +84,8 @@ class SalesPanel extends WorkPanel {
             b -> b.isbn() + " - " + b.title() + " (RM " + b.price().toPlainString() + ", stock " + b.stock() + ")");
     private final JTextField quantity = named(new JTextField("1", 5), "quantity");
     private final JLabel total = named(new JLabel(), "total");
+    private final JTextArea searchMessage = messageSpot("searchMessage", 6);
+    private final JTextArea saleMessage = messageSpot("saleMessage", 6);
 
     private List<SaleRow> items = List.of();
     private boolean filling;
@@ -101,7 +104,10 @@ class SalesPanel extends WorkPanel {
         this.customers = customers;
         this.books = books;
         this.staff = staff;
-        add(searchRow(), BorderLayout.NORTH);
+        JPanel north = new JPanel(new BorderLayout());
+        north.add(searchRow(), BorderLayout.NORTH);
+        north.add(searchMessage, BorderLayout.CENTER);
+        add(north, BorderLayout.NORTH);
         add(salesList(), BorderLayout.CENTER);
         add(newSale(), BorderLayout.SOUTH);
         wire();
@@ -161,7 +167,10 @@ class SalesPanel extends WorkPanel {
         pickers.add(row(FlowLayout.LEFT, alignedLabel("Book:", 'B', bookBox.filter), bookBox, qty, quantity, addLine));
         JPanel box = new JPanel(new BorderLayout(0, 6));
         box.setBorder(BorderFactory.createTitledBorder("New sale"));
-        box.add(pickers, BorderLayout.NORTH);
+        JPanel top = new JPanel(new BorderLayout());
+        top.add(pickers, BorderLayout.NORTH);
+        top.add(saleMessage, BorderLayout.CENTER);
+        box.add(top, BorderLayout.NORTH);
         box.add(new JScrollPane(linesTable), BorderLayout.CENTER);
         box.add(row(FlowLayout.RIGHT, removeLine, total, reset, saveSale), BorderLayout.SOUTH);
         return box;
@@ -178,6 +187,7 @@ class SalesPanel extends WorkPanel {
         find.addActionListener(e -> ask());
         search.addActionListener(e -> ask());
         clear.addActionListener(e -> {
+            clearMessage();
             search.setText("");
             reload();
         });
@@ -204,6 +214,7 @@ class SalesPanel extends WorkPanel {
 
     /** Find or Enter: reload, and explain the search text if it is not valid. */
     private void ask() {
+        clearMessage();
         searchAsked = true;
         reload();
     }
@@ -233,17 +244,30 @@ class SalesPanel extends WorkPanel {
         prompts.error(this, error);
     }
 
+    @Override
+    JTextArea spotFor(String field) {
+        return "search".equals(field) ? searchMessage : saleMessage;
+    }
+
+    /** Pop-up: things that changed elsewhere. On the page: the search text, if the user asked and it is wrong. */
     private void show(Snapshot shot) {
         List<String> news = new ArrayList<>();
         if (pendingNotice != null) {
             news.add(pendingNotice);
             pendingNotice = null;
         }
-        if (shot.searchError() != null && searchAsked) {
-            news.add(shot.searchError() + " The list shows the last result.");
-            search.requestFocusInWindow();
-        }
+        boolean searchWrong = shot.searchError() != null && searchAsked;
         searchAsked = false;
+        quietly(() -> showAll(shot, news));
+        if (!news.isEmpty()) {
+            prompts.invalid(this, String.join("\n", news));
+        }
+        if (searchWrong) {
+            reject("search", shot.searchError() + " The list shows the last result.");
+        }
+    }
+
+    private void showAll(Snapshot shot, List<String> news) {
         showSales(shot.sales());
         Integer chosen = customerBox.selectedId();
         customerBox.setItems(shot.customers());
@@ -254,9 +278,6 @@ class SalesPanel extends WorkPanel {
         bookBox.setItems(shot.books().stream().filter(b -> b.stock() > 0).toList());
         news.addAll(lines.refresh(shot.books()));
         showTotal();
-        if (!news.isEmpty()) {
-            prompts.invalid(this, String.join("\n", news));
-        }
     }
 
     /** A null list means the search text was not valid: the last list stays. */
@@ -331,6 +352,7 @@ class SalesPanel extends WorkPanel {
             reject("quantity", problem);
             return;
         }
+        clearMessage();
         quantity.setText("1");
         showTotal();
     }
@@ -339,6 +361,7 @@ class SalesPanel extends WorkPanel {
         finishEdit();
         int row = linesTable.getSelectedRow();
         if (row >= 0) {
+            clearMessage();
             lines.remove(row);
             showTotal();
         }
@@ -356,6 +379,7 @@ class SalesPanel extends WorkPanel {
         } else if (lines.hasBlocked()) {
             reject("lines", "Some lines cannot be sold (see the Note column). Remove them or fix the quantity first.");
         } else {
+            clearMessage();
             var inputs = lines.inputs();
             run(() -> sales.save(customer.id(), staff.id(), inputs), this::saved, this::saveFailed);
         }
@@ -385,6 +409,7 @@ class SalesPanel extends WorkPanel {
     private void reset() {
         finishEdit();
         if (lines.isEmpty() || prompts.confirm(this, "Discard the customer and the lines of this sale?")) {
+            clearMessage();
             lines.clear();
             quantity.setText("1");
             customerBox.reset();
@@ -434,9 +459,10 @@ class SalesPanel extends WorkPanel {
         public boolean stopCellEditing() {
             String problem = lines.setQuantity(bookId, ((JTextField) getComponent()).getText());
             if (problem != null) {
-                prompts.invalid(SalesPanel.this, problem);
+                reject("lines", problem);
                 return false;
             }
+            clearMessage();
             showTotal();
             cancelCellEditing(); // the number is already applied
             return true;

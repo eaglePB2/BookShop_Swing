@@ -26,7 +26,7 @@ final class CustomersPanel extends CatalogPanel<Customer> {
 
     private final CustomerStore store;
     private final JTextField name = new JTextField(24);
-    private final PhoneField phone = new PhoneField(message -> prompts.invalid(this, message));
+    private final PhoneField phone = new PhoneField(message -> reject("phone", message));
     private final JLabel oldValue = new JLabel();
     private final JLabel oldHelp = new JLabel("Please correct it: choose the country and type the number.");
     private final JPanel oldPhone = new JPanel(new GridLayout(0, 1));
@@ -139,6 +139,7 @@ final class CustomersPanel extends CatalogPanel<Customer> {
             reject(e.field(), e.getMessage());
             return;
         }
+        clearMessage();
         if (old != null && phone.isEmpty() && !prompts.confirm(this, "Remove the old phone value \"" + old
                 + "\" from " + input.name() + "?\nIt is not a valid number and will be lost.")) {
             return;

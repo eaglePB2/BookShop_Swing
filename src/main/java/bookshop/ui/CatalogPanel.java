@@ -33,7 +33,15 @@ abstract class CatalogPanel<T> extends WorkPanel {
     private final JButton add = button("New", "new", 'N');
     private final JButton save = button("Save", "save", 'S');
     private final JButton remove = button("Remove", "remove", 'R');
-    private final JLabel mode = named(new JLabel(), "mode");
+    /** Takes at most two fifths of the heading row, so the message beside it keeps room; longer text is cut. */
+    private final JLabel mode = named(new JLabel() {
+        @Override
+        public Dimension getPreferredSize() {
+            Dimension size = super.getPreferredSize();
+            int row = getParent() == null ? 0 : getParent().getWidth();
+            return row == 0 ? size : new Dimension(Math.min(size.width, row * 2 / 5), size.height);
+        }
+    }, "mode");
     private final JPanel south = new JPanel(new BorderLayout(0, 6));
     private final RowsModel model;
     private final JTable table;
@@ -62,7 +70,11 @@ abstract class CatalogPanel<T> extends WorkPanel {
         wireButtons();
         add(searchRow(searchLabel), BorderLayout.NORTH);
         add(new JScrollPane(table), BorderLayout.CENTER);
-        south.add(mode, BorderLayout.NORTH);
+        mode.setVerticalAlignment(JLabel.TOP);
+        JPanel heading = new JPanel(new BorderLayout());
+        heading.add(mode, BorderLayout.WEST);
+        heading.add(messageSpot("message", 12), BorderLayout.CENTER);
+        south.add(heading, BorderLayout.NORTH);
         south.add(buttonRow(), BorderLayout.SOUTH);
         add(south, BorderLayout.SOUTH);
     }
@@ -161,6 +173,10 @@ abstract class CatalogPanel<T> extends WorkPanel {
     // ---- internals
 
     private void show(List<T> found) {
+        quietly(() -> showRows(found));
+    }
+
+    private void showRows(List<T> found) {
         Integer selectId = pendingId != null ? pendingId : editing == null ? null : idOf(editing);
         boolean refill = pendingId != null && pendingRefill;
         pendingId = null;
@@ -205,6 +221,7 @@ abstract class CatalogPanel<T> extends WorkPanel {
             T item = items.get(table.convertRowIndexToModel(view));
             pendingId = null;
             if (editing == null || idOf(editing) != idOf(item)) {
+                clearMessage();
                 editing = item;
                 fill(item);
                 mode.setText(editingText(item));
@@ -214,6 +231,7 @@ abstract class CatalogPanel<T> extends WorkPanel {
     }
 
     private void newRecord() {
+        clearMessage();
         pendingId = null;
         filling = true;
         table.clearSelection();
@@ -254,6 +272,7 @@ abstract class CatalogPanel<T> extends WorkPanel {
         find.addActionListener(e -> reload());
         search.addActionListener(e -> reload());
         clear.addActionListener(e -> {
+            clearMessage();
             search.setText("");
             reload();
         });

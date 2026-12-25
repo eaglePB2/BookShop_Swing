@@ -23,6 +23,7 @@ class BooksPanelTest {
     private BookStore store;
     private BooksPanel panel;
     private FakePrompts prompts;
+    private PageMessages page;
 
     @BeforeEach
     void setUp() throws SQLException {
@@ -32,6 +33,7 @@ class BooksPanelTest {
         prompts = new FakePrompts();
         panel = Swing.onEdt(() -> new BooksPanel(store));
         panel.prompts = prompts;
+        page = PageMessages.watch(panel);
         reload();
     }
 
@@ -143,8 +145,10 @@ class BooksPanelTest {
         fillForm("978-1-111", "Moon Tales", "1.234");
         Swing.click(panel, "save");
 
-        assertEquals(1, prompts.problems.size());
-        assertTrue(prompts.problems.get(0).contains("Price"));
+        assertEquals(1, page.log.size());
+        assertTrue(page.log.get(0).contains("Price"));
+        assertTrue(page.marked("price"));
+        assertTrue(prompts.problems.isEmpty());
         assertEquals("1.234", Swing.text(panel, "price"));
         assertEquals("978-1-111", Swing.text(panel, "isbn"));
         assertEquals(null, dbRows());
@@ -156,7 +160,10 @@ class BooksPanelTest {
         fillForm("978-1-111", "Other", "10");
         Swing.click(panel, "save");
 
-        assertTrue(prompts.problems.get(0).contains("9781111"));
+        assertEquals(1, page.log.size());
+        assertTrue(page.log.get(0).contains("9781111"));
+        assertTrue(page.marked("isbn"));
+        assertTrue(prompts.problems.isEmpty());
         assertTrue(prompts.questions.isEmpty());
         assertEquals("9781111|Moon Tales|25.90|3|true", dbRows());
     }
@@ -226,7 +233,9 @@ class BooksPanelTest {
         fillForm("978-1-111", "Moon Tales", "1e1");
         Swing.click(panel, "save");
 
-        assertTrue(prompts.problems.get(0).contains("Price"));
+        assertTrue(page.log.get(0).contains("Price"));
+        assertTrue(page.marked("price"));
+        assertTrue(prompts.problems.isEmpty());
         assertEquals(null, dbRows());
     }
 
@@ -241,8 +250,10 @@ class BooksPanelTest {
         Swing.click(panel, "save");
 
         assertTrue(prompts.questions.isEmpty());
-        assertTrue(prompts.problems.get(0).contains("9781111"));
-        assertTrue(prompts.problems.get(0).contains("Moon Tales"));
+        assertTrue(page.log.get(0).contains("9781111"));
+        assertTrue(page.log.get(0).contains("Moon Tales"));
+        assertTrue(page.marked("isbn"));
+        assertTrue(prompts.problems.isEmpty());
         assertEquals("9781111", Swing.text(panel, "isbn"));
         assertEquals("9781111|Moon Tales|25.90|3|false;9782222|Sun Stories|10.00|4|true", dbRows());
     }

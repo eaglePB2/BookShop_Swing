@@ -24,6 +24,7 @@ class CustomersPanelTest {
     private CustomerStore store;
     private CustomersPanel panel;
     private FakePrompts prompts;
+    private PageMessages page;
 
     @BeforeEach
     void setUp() throws SQLException {
@@ -32,6 +33,7 @@ class CustomersPanelTest {
         prompts = new FakePrompts();
         panel = Swing.onEdt(() -> new CustomersPanel(store));
         panel.prompts = prompts;
+        page = PageMessages.watch(panel);
         reload();
     }
 
@@ -115,8 +117,10 @@ class CustomersPanelTest {
         Swing.type(panel, "phone", "0123456789");
         Swing.click(panel, "save");
 
-        assertEquals(1, prompts.problems.size());
-        assertTrue(prompts.problems.get(0).contains("Name"));
+        assertEquals(1, page.log.size());
+        assertTrue(page.log.get(0).contains("Name"));
+        assertTrue(page.marked("name"));
+        assertTrue(prompts.problems.isEmpty());
         assertEquals("0123456789", Swing.text(panel, "phone"));
         assertEquals(null, dbRows());
     }
@@ -199,6 +203,7 @@ class CustomersPanelTest {
 
         assertEquals("012", Swing.text(panel, "phone"));
         assertEquals(0, prompts.problems.size());
+        assertTrue(page.log.isEmpty());
     }
 
     @Test
@@ -215,8 +220,10 @@ class CustomersPanelTest {
         enter("01a2 call me");
 
         assertEquals("0123", Swing.text(panel, "phone"));
-        assertEquals(1, prompts.problems.size());
-        assertTrue(prompts.problems.get(0).contains("only digits"), prompts.problems.get(0));
+        assertEquals(1, page.log.size());
+        assertTrue(page.log.get(0).contains("only digits"), page.log.get(0));
+        assertTrue(page.marked("phone"));
+        assertTrue(prompts.problems.isEmpty());
     }
 
     @Test
@@ -247,8 +254,10 @@ class CustomersPanelTest {
 
         assertEquals("Japan (+81)", country());
         assertEquals("5551234", Swing.text(panel, "phone"));
-        assertEquals(1, prompts.problems.size());
-        assertTrue(prompts.problems.get(0).contains("country code"), prompts.problems.get(0));
+        assertEquals(1, page.log.size());
+        assertTrue(page.log.get(0).contains("country code"), page.log.get(0));
+        assertTrue(page.marked("phone"));
+        assertTrue(prompts.problems.isEmpty());
     }
 
     @Test
@@ -273,15 +282,19 @@ class CustomersPanelTest {
         Swing.type(panel, "phone", "012-345");
         Swing.click(panel, "save");
 
-        assertEquals(1, prompts.problems.size());
-        assertTrue(prompts.problems.get(0).startsWith("Phone:"), prompts.problems.get(0));
+        assertEquals(1, page.log.size());
+        assertTrue(page.log.get(0).startsWith("Phone:"), page.log.get(0));
+        assertTrue(page.marked("phone"));
+        assertTrue(prompts.problems.isEmpty());
         assertEquals("012-345".replace("-", ""), Swing.text(panel, "phone"));
         assertEquals("Aiman Test", Swing.text(panel, "name"));
         assertEquals(null, dbRows());
 
         Swing.type(panel, "phone", "1234567890123456");
         Swing.click(panel, "save");
-        assertEquals(2, prompts.problems.size());
+        assertEquals(2, page.log.size());
+        assertTrue(page.marked("phone"));
+        assertTrue(prompts.problems.isEmpty());
         assertEquals(null, dbRows());
     }
 
@@ -292,6 +305,7 @@ class CustomersPanelTest {
 
         assertEquals("1|Aiman Test|||true", dbRows());
         assertEquals(0, prompts.problems.size());
+        assertTrue(page.log.isEmpty());
         assertEquals(0, prompts.questions.size());
     }
 
@@ -349,7 +363,9 @@ class CustomersPanelTest {
         Swing.type(panel, "phone", "12");
         Swing.click(panel, "save");
 
-        assertEquals(1, prompts.problems.size());
+        assertEquals(1, page.log.size());
+        assertTrue(page.marked("phone"));
+        assertTrue(prompts.problems.isEmpty());
         assertEquals(0, prompts.questions.size());
         assertEquals("1|Old Customer|012-3456||true", dbRows());
         assertTrue(oldShown());
@@ -402,6 +418,7 @@ class CustomersPanelTest {
 
         assertEquals("0123456", Swing.text(panel, "phone"));
         assertEquals(0, prompts.problems.size());
+        assertTrue(page.log.isEmpty());
     }
 
     @Test

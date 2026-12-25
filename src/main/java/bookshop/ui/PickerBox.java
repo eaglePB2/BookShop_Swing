@@ -19,7 +19,7 @@ import javax.swing.event.DocumentListener;
 final class PickerBox<T> extends JPanel {
 
     final JTextField filter = new JTextField(10);
-    private final JComboBox<T> combo = new JComboBox<>();
+    final JComboBox<T> combo = new JComboBox<>();
     private final ToIntFunction<T> id;
     private final Function<T, String> label;
     private List<T> all = List.of();

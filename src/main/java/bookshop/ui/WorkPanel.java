@@ -6,7 +6,9 @@ import java.awt.Container;
 import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
+import javax.swing.JComponent;
 import javax.swing.JPanel;
+import javax.swing.JTextArea;
 
 /**
  * What every tab shares: the way database work is run off the event thread, the busy count behind the
@@ -15,6 +17,9 @@ import javax.swing.JPanel;
 abstract class WorkPanel extends JPanel implements Reloadable {
 
     Prompts prompts = Prompts.DIALOGS;
+
+    private final FieldMessage message = new FieldMessage();
+    private JTextArea firstSpot;
 
     /** Counts loads started; only the newest answer is shown. Event thread only. */
     private int loadSeq;
@@ -91,13 +96,40 @@ abstract class WorkPanel extends JPanel implements Reloadable {
         workFinished();
     }
 
-    /** Tells the user which field is wrong and puts the cursor there. The typed values stay. */
-    final void reject(String field, String message) {
-        prompts.invalid(this, message);
+    /**
+     * Tells the user which field is wrong, on the page: the message in {@link #spotFor}'s spot, a red line on the
+     * box, the cursor there. The typed values stay. It replaces an earlier message of this tab.
+     */
+    final void reject(String field, String text) {
         Component bad = byName(this, field);
+        message.show(bad instanceof JComponent box ? box : null, spotFor(field), text);
         if (bad != null) {
             bad.requestFocusInWindow();
         }
+    }
+
+    /** Makes the place for the message, in the layout where the panel wants it. The first one made is the default. */
+    final JTextArea messageSpot(String name, int left) {
+        JTextArea spot = FieldMessage.spot(name, left);
+        if (firstSpot == null) {
+            firstSpot = spot;
+        }
+        return spot;
+    }
+
+    /** Where the message about this field is written; a panel with several spots says which. */
+    JTextArea spotFor(String field) {
+        return firstSpot;
+    }
+
+    /** The user has moved on (a try got past the check, the form was left): the message goes. */
+    final void clearMessage() {
+        message.clear();
+    }
+
+    /** Runs a load's changes to boxes, which are not the user's and must not remove a message. */
+    final void quietly(Runnable load) {
+        message.quietly(load);
     }
 
     static Component byName(Container root, String name) {

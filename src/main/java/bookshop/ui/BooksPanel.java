@@ -136,6 +136,7 @@ final class BooksPanel extends CatalogPanel<Book> {
             reject(e.field(), e.getMessage());
             return;
         }
+        clearMessage();
         Integer id = editing == null ? null : editing.id();
         // An untouched stock field must not write stock back over a change made elsewhere.
         Integer expected = id == null || input.stock() == loadedStock ? null : loadedStock;

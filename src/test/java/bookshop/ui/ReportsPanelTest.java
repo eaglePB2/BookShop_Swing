@@ -74,6 +74,7 @@ class ReportsPanelTest {
     private SalesFixture f;
     private ReportsPanel panel;
     private final FakePrompts prompts = new FakePrompts();
+    private PageMessages page;
     private final List<String> suggestions = new ArrayList<>();
     private Optional<Path> chosen = Optional.empty();
 
@@ -86,6 +87,7 @@ class ReportsPanelTest {
 
     private void use(ReportsPanel p) {
         p.prompts = prompts;
+        page = PageMessages.watch(p);
         p.files = (parent, name) -> {
             suggestions.add(name);
             return chosen;
@@ -147,14 +149,19 @@ class ReportsPanelTest {
             Swing.type(panel, c[0], c[1]);
             Swing.click(panel, "find");
             assertEquals(c[1], Swing.text(panel, c[0]));
-            assertTrue(prompts.problems.get(prompts.problems.size() - 1).contains(c[2]), c[0]);
+            assertTrue(page.log.get(page.log.size() - 1).contains(c[2]), c[0]);
+            assertTrue(page.marked(c[0]), c[0]);
+            assertEquals(1, page.markedCount(), c[0]);
             Swing.type(panel, c[0], c[0].equals("limit") ? "5" : today());
+            assertEquals("", page.current(), c[0]);
         }
-        assertEquals(3, prompts.problems.size());
+        assertEquals(3, page.log.size());
         Swing.type(panel, "from", "02/01/2099");
         Swing.click(panel, "find");
-        assertEquals(4, prompts.problems.size());
-        assertTrue(prompts.problems.get(3).contains("From date must not be after"));
+        assertEquals(4, page.log.size());
+        assertTrue(page.log.get(3).contains("From date must not be after"));
+        assertTrue(page.marked("from"));
+        assertTrue(prompts.problems.isEmpty());
         assertEquals("02/01/2099", Swing.text(panel, "from"));
         assertEquals("Sales: 1", label("salesCount"));
         assertEquals(2, Swing.rows(panel));
@@ -190,6 +197,7 @@ class ReportsPanelTest {
         clickOn(now, "lastMonth");
         assertEquals("Sales: 0", label("salesCount"));
         assertEquals(List.of(), prompts.problems);
+        assertEquals(List.of(), page.log);
     }
 
     @Test
@@ -230,8 +238,10 @@ class ReportsPanelTest {
         load();
         Swing.type(panel, "limit", "-1");
         clickOn(LocalDate.of(2020, 5, 17), "today");
-        assertEquals(1, prompts.problems.size());
-        assertTrue(prompts.problems.get(0).contains("limit"));
+        assertEquals(1, page.log.size());
+        assertTrue(page.log.get(0).contains("limit"));
+        assertTrue(page.marked("limit"));
+        assertTrue(prompts.problems.isEmpty());
         assertDays("17/05/2020", "17/05/2020");
         assertEquals("-1", Swing.text(panel, "limit"));
         assertEquals("Sales: 1", label("salesCount"));
@@ -270,13 +280,16 @@ class ReportsPanelTest {
         Swing.type(panel, "to", Days.format(now));
         Swing.click(panel, "find");
         assertEquals(List.of(), prompts.problems);
+        assertEquals(List.of(), page.log);
         assertEquals("Sales: 1", label("salesCount"));
         String[][] bad = {{"from", "1/12/26", "From date"}, {"to", "001/12/2026", "To date"},
             {"to", "31/2/2026", "To date"}};
         for (String[] c : bad) {
             Swing.type(panel, c[0], c[1]);
             Swing.click(panel, "find");
-            assertTrue(prompts.problems.get(prompts.problems.size() - 1).contains(c[2]), c[1]);
+            assertTrue(page.log.get(page.log.size() - 1).contains(c[2]), c[1]);
+            assertTrue(page.marked(c[0]), c[1]);
+            assertTrue(prompts.problems.isEmpty());
             assertEquals(c[1], Swing.text(panel, c[0]));
             Swing.type(panel, c[0], Days.format(now));
         }
@@ -302,6 +315,7 @@ class ReportsPanelTest {
         load();
         assertEquals("Sales: 1", label("salesCount"));
         assertTrue(prompts.problems.isEmpty());
+        assertTrue(page.log.isEmpty());
     }
 
     @Test
@@ -383,7 +397,9 @@ class ReportsPanelTest {
     void salesExportWithABadDateExplainsAndAsksNothing() {
         Swing.type(panel, "to", "x");
         Swing.click(panel, "exportSales");
-        assertEquals(1, prompts.problems.size());
+        assertEquals(1, page.log.size());
+        assertTrue(page.marked("to"));
+        assertTrue(prompts.problems.isEmpty());
         assertTrue(suggestions.isEmpty());
     }
 
@@ -474,6 +490,7 @@ class ReportsPanelTest {
         Swing.type(gated, "to", "not a date");
         Swing.onEdt(() -> Swing.find(gated, "to", JTextField.class).postActionEvent());
         assertTrue(prompts.problems.isEmpty());
+        assertTrue(page.log.isEmpty());
         assertFalse(Swing.enabled(gated, "find"));
         gated.gate.countDown();
         assertTrue(gated.finished.tryAcquire(5, TimeUnit.SECONDS));

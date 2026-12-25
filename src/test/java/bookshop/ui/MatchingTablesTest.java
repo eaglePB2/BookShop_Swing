@@ -87,6 +87,22 @@ class MatchingTablesTest {
     }
 
     @Test
+    void sameBoundsAndNoMovementWhileATypingMistakeShowsOnBothTabs() {
+        Dimension size = SIZES[0];
+        Rectangle booksBefore = scrollBounds(books, size);
+        Rectangle customersBefore = scrollBounds(customers, size);
+        Swing.settle(books);
+        Swing.settle(customers);
+        Swing.click(books, "save");
+        Swing.click(customers, "save");
+        assertTrue(Swing.onEdt(() -> Swing.find(books, "message", JTextArea.class).getText().length() > 0));
+        assertTrue(Swing.onEdt(() -> Swing.find(customers, "message", JTextArea.class).getText().length() > 0));
+        assertEquals(booksBefore, scrollBounds(books, size), "Books table moved");
+        assertEquals(customersBefore, scrollBounds(customers, size), "Customers table moved");
+        assertMatch("a message showing");
+    }
+
+    @Test
     void sameBoundsWhenEditing() {
         Swing.selectRow(books, 0);
         Swing.selectRow(customers, 0);

@@ -8,7 +8,10 @@ interface Prompts {
 
     boolean confirm(Component parent, String message);
 
-    /** Something the user typed or chose is not acceptable. */
+    /**
+     * A refusal that belongs to no field on the page: something changed elsewhere, or a name chosen in a file
+     * dialog. A mistake in a field is shown on the page by {@code WorkPanel.reject}, not here.
+     */
     void invalid(Component parent, String message);
 
     /** Something finished that the user should know about, with no wrong input behind it. */

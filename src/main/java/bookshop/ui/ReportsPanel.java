@@ -36,6 +36,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
+import javax.swing.JTextArea;
 import javax.swing.JTextField;
 
 /** The Reports tab: sales totals for a date range, the low stock list, and CSV export. */
@@ -79,6 +80,8 @@ class ReportsPanel extends WorkPanel {
     private final JLabel empty = named(new JLabel(" "), "empty");
     private final RowsModel model = new RowsModel(HEADERS, TYPES);
     private final JTable table = new JTable(model);
+    private final JTextArea dateMessage = messageSpot("dateMessage", 6);
+    private final JTextArea limitMessage = messageSpot("limitMessage", 6);
 
     ReportsPanel(ReportStore reports, BookStore books, CustomerStore customers) {
         this.reports = reports;
@@ -106,6 +109,7 @@ class ReportsPanel extends WorkPanel {
         }
         JPanel box = section("Sales totals", true);
         box.add(row(label("From (dd/MM/yyyy):", 'F', from), from, label("To:", 'T', to), to, show));
+        box.add(dateMessage);
         box.add(row(showToday, showThisMonth, showLastMonth));
         box.add(row(salesCount, booksSold, amount));
         box.add(row(new JLabel("Voided sales are not counted.")));
@@ -118,6 +122,7 @@ class ReportsPanel extends WorkPanel {
         JPanel top = new JPanel();
         top.setLayout(new BoxLayout(top, BoxLayout.Y_AXIS));
         top.add(row(label("Show books with stock at or below", 'L', limit), limit));
+        top.add(limitMessage);
         top.add(row(empty));
         JPanel box = section("Low stock", false);
         box.add(top, BorderLayout.NORTH);
@@ -129,6 +134,11 @@ class ReportsPanel extends WorkPanel {
         JPanel box = section("Export to CSV", true);
         box.add(row(exportBooks, exportCustomers, exportSales));
         return box;
+    }
+
+    @Override
+    JTextArea spotFor(String field) {
+        return "limit".equals(field) ? limitMessage : dateMessage;
     }
 
     private void wire() {
@@ -175,6 +185,7 @@ class ReportsPanel extends WorkPanel {
             reject(e.field(), e.getMessage());
             return;
         }
+        clearMessage();
         reload();
     }
 
@@ -236,6 +247,7 @@ class ReportsPanel extends WorkPanel {
             reject(e.field(), e.getMessage());
             return;
         }
+        clearMessage();
         String name = CsvFile.withCsvExtension(
                 "sales-" + ISO_DAY.format(days.from()) + "-to-" + ISO_DAY.format(days.to()));
         export("sales in that date range", name, () -> CsvExport.sales(reports.saleLines(days.from(), days.to())));
