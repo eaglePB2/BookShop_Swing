@@ -8,7 +8,7 @@ The contract for the rebuild is `docs/SPEC.md`; read it before changing anything
 - Database calls run off the Swing event thread (`SwingWorker`). Errors are shown to the user, never swallowed.
 - Money is `BigDecimal` / `numeric(10,2)`, never `double`. Currency is RM.
 - Runtime dependencies: the PostgreSQL driver only. Anything else needs the PO's approval.
-- The legacy root `.java` files and `database/*.txt` stay until the new app replaces them and the PO agrees to remove them.
+- `src/main/resources/data/*.txt` fills an empty database. Keep `categories.txt`: the app has no screen for adding categories.
 - `IMG_7667.JPG` shows a real customer's data. Never commit it, copy from it, or use its names in test data.
 - Tests use their own database, never the demo one.
 

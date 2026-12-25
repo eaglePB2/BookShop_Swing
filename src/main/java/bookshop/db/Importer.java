@@ -16,7 +16,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Loads the legacy text files into an empty database. */
+/** Loads the bundled categories and sample books into an empty database. */
 public final class Importer {
 
     private static final Pattern BOOK_LINE = Pattern.compile(

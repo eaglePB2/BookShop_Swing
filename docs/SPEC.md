@@ -33,7 +33,7 @@ Demo application: one PC, one user at a time, Swing UI, PostgreSQL 18 in Docker.
 - Books and customers are deactivated, not deleted. Inactive ones are hidden from lists and pickers but stay on old sales.
 
 ## Import
-- Categories from `database/categories.txt`; books from `database/records.txt` (` | ` separated: ISBN, title, author, category, year, `RM x.xx`). Skip blank lines. Report any malformed line; never drop one silently.
+- Categories from `src/main/resources/data/categories.txt`; books from `records.txt` beside it (` | ` separated: ISBN, title, author, category, year, `RM x.xx`). Skip blank lines. Report any malformed line; never drop one silently.
 - Runs once on an empty database. Running it again changes nothing.
 - Each imported book gets a random stock from 5 to 50.
 
