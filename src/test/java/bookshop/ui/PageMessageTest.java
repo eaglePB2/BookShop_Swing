@@ -183,6 +183,26 @@ class PageMessageTest {
     }
 
     @Test
+    void aLongHeadingKeepsItsWholeWidthUntilAMessageShowsAndThenGivesWayWithATooltip() {
+        String longText = "Editing book 9781111111111 - A very long title that goes on and on for quite a while";
+        for (WorkPanel p : List.of(books, customers)) {
+            layout(p, 800);
+            JLabel mode = Swing.onEdt(() -> Swing.find(p, "mode", JLabel.class));
+            Swing.onEdt(() -> mode.setText(longText));
+            layout(p, 800);
+            int whole = Swing.onEdt(() -> mode.getPreferredSize().width);
+            assertEquals(whole, Swing.onEdt(() -> mode.getWidth()), "no message: the heading is not cut");
+            assertEquals(longText, Swing.onEdt(() -> mode.getToolTipText()));
+            mistake(p);
+            layout(p, 800);
+            int cut = Swing.onEdt(() -> mode.getWidth());
+            assertTrue(cut <= Swing.onEdt(() -> mode.getParent().getWidth()) / 2, "cut to half: " + cut);
+            assertEquals(longText, Swing.onEdt(() -> mode.getToolTipText()));
+            assertShowsWhole(p, "message", "message beside a long heading");
+        }
+    }
+
+    @Test
     void tablesDoNotMoveOrChangeHeightWhenAMessageShowsAndGoes() {
         for (WorkPanel p : all()) {
             layout(p, 984);

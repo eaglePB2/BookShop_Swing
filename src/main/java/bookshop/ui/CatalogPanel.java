@@ -15,6 +15,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
+import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
 
@@ -33,15 +34,25 @@ abstract class CatalogPanel<T> extends WorkPanel {
     private final JButton add = button("New", "new", 'N');
     private final JButton save = button("Save", "save", 'S');
     private final JButton remove = button("Remove", "remove", 'R');
-    /** Takes at most two fifths of the heading row, so the message beside it keeps room; longer text is cut. */
+    /**
+     * The heading takes its full width while no message shows; with one it takes at most half of the row, so the
+     * message beside it keeps room. A cut text is whole in the tooltip.
+     */
     private final JLabel mode = named(new JLabel() {
+        @Override
+        public void setText(String text) {
+            super.setText(text);
+            setToolTipText(text);
+        }
+
         @Override
         public Dimension getPreferredSize() {
             Dimension size = super.getPreferredSize();
             int row = getParent() == null ? 0 : getParent().getWidth();
-            return row == 0 ? size : new Dimension(Math.min(size.width, row * 2 / 5), size.height);
+            return row == 0 || !messageShowing() ? size : new Dimension(Math.min(size.width, row / 2), size.height);
         }
     }, "mode");
+    private JTextArea headingSpot;
     private final JPanel south = new JPanel(new BorderLayout(0, 6));
     private final RowsModel model;
     private final JTable table;
@@ -73,10 +84,15 @@ abstract class CatalogPanel<T> extends WorkPanel {
         mode.setVerticalAlignment(JLabel.TOP);
         JPanel heading = new JPanel(new BorderLayout());
         heading.add(mode, BorderLayout.WEST);
-        heading.add(messageSpot("message", 12), BorderLayout.CENTER);
+        headingSpot = messageSpot("message", 12);
+        heading.add(headingSpot, BorderLayout.CENTER);
         south.add(heading, BorderLayout.NORTH);
         south.add(buttonRow(), BorderLayout.SOUTH);
         add(south, BorderLayout.SOUTH);
+    }
+
+    private boolean messageShowing() {
+        return headingSpot != null && !headingSpot.getText().isEmpty();
     }
 
     // ---- what the subclass provides
