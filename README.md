@@ -1,65 +1,106 @@
 # Bookshop Management System
 
-Java 21 Swing desktop app on PostgreSQL 18 in Docker. Needs a JDK 21 and Docker Desktop.
-Maven is not needed: `mvnw` downloads it on first use. Run all commands in this folder.
+A desktop app for running a small bookshop: staff log in, look after books and customers, record sales, watch stock, and export reports to CSV.
 
-## Setup (once)
-Copy `.env.example` to `.env` and replace `change-me` with a password of your own.
-Use only letters, digits and `. _ - ~ @ = , : !`, without quotes, spaces or comments on the same line.
+**Contents:**
+- [Screenshots](#screenshots)
+- [What I built](#what-i-built)
+- [Tech stack](#tech-stack)
+- [Test evidence](#test-evidence)
+- [Run it locally](#run-it-locally)
+- [Run the tests](#run-the-tests)
+- [Documentation](#documentation)
+- [Original project history](#original-project-history)
+- [About this repo](#about-this-repo)
 
-## Start
-    docker compose up -d --wait
-    ./mvnw -q compile exec:exec
+## Screenshots
 
-The first start creates the tables, imports the sample books and asks you to create the staff account.
-There is no default login.
+| Sales | Books |
+|---|---|
+| ![Sales tab with a new sale being entered](docs/images/sales.png) | ![Books tab with a book being edited](docs/images/books.png) |
 
-## Using the app
-Log in, then use the four tabs.
+| Customers | Reports |
+|---|---|
+| ![Customers tab with the phone country picker](docs/images/customers.png) | ![Reports tab with sales totals and low stock](docs/images/reports.png) |
 
-- **Sales:** search sales by customer name, customer ID or date. To enter a sale, choose a customer, add books and quantities, check the total and save. Select a sale and choose Void to cancel it; the books go back into stock. To correct a sale, void it and enter it again.
-- **Customers:** add, edit or remove customers (removed ones are hidden, their old sales stay). Phone numbers use a country picker and digits only.
-- **Books:** add, edit or remove books; search by ISBN, title or author.
-- **Reports:** sales totals for a range of dates (both days included, voided sales not counted; type dates day first, short ones such as 1/12/2026 work, or press Today, This month or Last month) and a list of books that are low on stock. Press Show or Enter to update both.
+All names, phone numbers, books and sales in the screenshots are made up.
 
-### Export to CSV
-On Reports, "Export books...", "Export customers..." and "Export sales..." save a CSV file you can open in Excel.
+## What I built
 
-- Books and customers: the active ones. Sales: every book sold in the chosen From and To dates, voided sales included (see the Status column).
-- The file is UTF-8 with a BOM, so Excel shows Chinese correctly.
-- A cell starting with `=`, `+`, `-` or `@` gets a leading apostrophe so Excel does not run it as a formula. Stored phone numbers are left as they are.
-- Excel may show long ISBNs in short form such as 9.78E+12 until the column is formatted as a number or text. The file itself holds the ISBN as it is.
-- A file that is open in Excel cannot be replaced: close it first.
+- Rebuilt a text-file Java Swing mockup as a working app on a real database (see [original project history](#original-project-history)).
+- **Sales:** pick a customer, add books, check the running total and save. Saving a sale and reducing the stock happen in one transaction, so a sale can never take more books than there are.
+- **Voiding instead of deleting:** a voided sale stays on record and its books go back into stock.
+- **Books and customers:** add, edit, search and remove. Removed ones are hidden, but stay on their old sales.
+- **Phone numbers:** a country picker with digits only, stored in one format. `012-345 6789` still finds `+60 123456789`.
+- **Reports:** sales totals for any dates, a low-stock list, and CSV export that opens in Excel, with formula injection blocked.
+- **Staff login:** passwords are hashed with PBKDF2. There is no default account.
+- **Typing mistakes** are shown in red beside the form, not in a pop-up.
 
-## Build a runnable package
-    ./mvnw package -DskipTests
-    java -jar target/bookshop.jar
+## Tech stack
 
-The jar reads `.env` from the project folder (the folder above `target`) or the current folder.
+Versions are read from the files in this repo.
 
-## Test
-Tests use their own in-memory database on port 5541 and never touch the demo data.
+| Part | Stack |
+|---|---|
+| App | Java 21, Swing |
+| Database | PostgreSQL 18 (`postgres:18-alpine`, `compose.yaml`) |
+| Database access | Plain JDBC with prepared statements; PostgreSQL driver 42.7.15, the only runtime dependency (`pom.xml`) |
+| Build | Maven through the included wrapper |
+| Runtime | Docker Compose for the database; the app runs on the desktop |
+| Tests | JUnit 6.1.3 against a real, throwaway PostgreSQL (`compose.test.yaml`) |
 
-    docker compose -f compose.test.yaml up -d --wait
-    ./mvnw test
-    docker compose -f compose.test.yaml down
+## Test evidence
 
-`./mvnw package` without `-DskipTests` also runs the tests.
+| Tests | Result | Date | Command |
+|---|---|---|---|
+| Database, CSV, input rules and screens | 248 passed, 0 failed, 0 skipped | 2026-12-25 | `.\mvnw.cmd test` |
 
-## Stop
-Close the window, then:
+This is the count from a recorded run on that date. The repo has no CI, so it is not re-run automatically.
 
-    docker compose down
+## Run it locally
 
-The data stays in the `bookshop_pgdata` volume.
-**Deleting that volume (`docker compose down -v`) destroys all data: books, customers, sales and accounts.**
+Prerequisites: JDK 21 and Docker Desktop. Maven is not needed; the wrapper downloads it on first use.
 
-## Password problems
-PostgreSQL stores the password when the volume is first created, so editing `.env` later does not change it.
-To set the database password to the one now in `.env`, keeping all data:
+1. Copy `.env.example` to `.env` and replace `change-me` with your own password. The allowed characters are listed in that file.
 
-    docker compose up -d --wait
-    docker compose exec db psql -U bookshop -d bookshop -c "\password"
+   ```powershell
+   Copy-Item .env.example .env
+   ```
 
-Type the `.env` password twice. This connects from inside the container, so the old password is not needed.
-If you changed `POSTGRES_USER` or `POSTGRES_DB` in `.env`, put the original values back and use them above.
+2. Start the database, then the app:
+
+   ```powershell
+   docker compose up -d --wait
+   .\mvnw.cmd -q compile exec:exec
+   ```
+
+The first start creates the tables, imports a few sample books with random stock, and asks you to create the staff account.
+
+To stop, close the window and run `docker compose down`. Your data is kept.
+**Do not add `-v`: it deletes all books, customers, sales and accounts.**
+
+The database listens on `127.0.0.1:5540` only, so other computers cannot reach it.
+
+## Run the tests
+
+The tests use their own in-memory database on port 5541 and never touch your data.
+
+```powershell
+docker compose -f compose.test.yaml up -d --wait
+.\mvnw.cmd test
+docker compose -f compose.test.yaml down
+```
+
+## Documentation
+
+- [User guide](docs/user-guide.md): the four tabs, CSV export, building a runnable jar and password problems
+- [Specification](docs/SPEC.md): data model, rules and how each screen behaves
+- [CLAUDE.md](CLAUDE.md): coding rules for this project
+
+## Original project history
+
+The old app kept its data in text files. It was removed once the rebuild replaced it, but it is still in the git history. Browse it with `git checkout ef274cc`, then return with `git checkout main`.
+
+## About this repo
+
+The code is public to read, but it has no licence file, so all rights are reserved.
