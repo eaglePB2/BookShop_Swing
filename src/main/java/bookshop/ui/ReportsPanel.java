@@ -16,6 +16,7 @@ import bookshop.export.CsvExport;
 import bookshop.export.CsvFile;
 import bookshop.model.ValidationException;
 import java.awt.BorderLayout;
+import java.awt.CardLayout;
 import java.awt.Component;
 import java.awt.Font;
 import java.nio.file.Files;
@@ -38,6 +39,8 @@ import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 
 /** The Reports tab: sales totals for a date range, the low stock list, and CSV export. */
 class ReportsPanel extends WorkPanel {
@@ -80,8 +83,8 @@ class ReportsPanel extends WorkPanel {
     private final JLabel empty = named(new JLabel(" "), "empty");
     private final RowsModel model = new RowsModel(HEADERS, TYPES);
     private final JTable table = new JTable(model);
-    private final JTextArea dateMessage = messageSpot("dateMessage", 6);
-    private final JTextArea limitMessage = messageSpot("limitMessage", 6);
+    private final JTextArea dateMessage = messageSpot("dateMessage", 6, 1);
+    private final JTextArea limitMessage = messageSpot("limitMessage", 6, 1);
 
     ReportsPanel(ReportStore reports, BookStore books, CustomerStore customers) {
         this.reports = reports;
@@ -116,14 +119,39 @@ class ReportsPanel extends WorkPanel {
         return box;
     }
 
+    /** One line for two texts that are never needed together: the "No books" note, hidden while a limit mistake shows. */
+    private JPanel noteOrMistake() {
+        CardLayout cards = new CardLayout();
+        JPanel line = new JPanel(cards);
+        empty.setBorder(BorderFactory.createEmptyBorder(0, 6, 0, 0));
+        empty.setVerticalAlignment(JLabel.TOP);
+        line.add(empty, "note");
+        line.add(limitMessage, "mistake");
+        limitMessage.getDocument().addDocumentListener(new DocumentListener() {
+            @Override
+            public void insertUpdate(DocumentEvent e) {
+                cards.show(line, limitMessage.getText().isEmpty() ? "note" : "mistake");
+            }
+
+            @Override
+            public void removeUpdate(DocumentEvent e) {
+                insertUpdate(e);
+            }
+
+            @Override
+            public void changedUpdate(DocumentEvent e) {
+            }
+        });
+        return line;
+    }
+
     private JPanel lowStockSection() {
         table(table, "table", 120, 300, 200, 140, 60);
         table.setAutoCreateRowSorter(true);
         JPanel top = new JPanel();
         top.setLayout(new BoxLayout(top, BoxLayout.Y_AXIS));
         top.add(row(label("Show books with stock at or below", 'L', limit), limit));
-        top.add(limitMessage);
-        top.add(row(empty));
+        top.add(noteOrMistake());
         JPanel box = section("Low stock", false);
         box.add(top, BorderLayout.NORTH);
         box.add(new JScrollPane(table), BorderLayout.CENTER);
@@ -247,7 +275,7 @@ class ReportsPanel extends WorkPanel {
             reject(e.field(), e.getMessage());
             return;
         }
-        clearMessage();
+        clearMessageIn(dateMessage);
         String name = CsvFile.withCsvExtension(
                 "sales-" + ISO_DAY.format(days.from()) + "-to-" + ISO_DAY.format(days.to()));
         export("sales in that date range", name, () -> CsvExport.sales(reports.saleLines(days.from(), days.to())));

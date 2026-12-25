@@ -25,6 +25,8 @@ import org.junit.jupiter.api.Test;
 class MessageSnapshots {
 
     private static final Path OUT = Path.of("docs", "qa");
+    private static final String LONG_TITLE =
+            "The Remarkably Long and Winding Title of a Very Thorough Book About Everything and More";
 
     /** One picture: the tab, the file name, and what the user does to get the mistake. */
     private record Shot(String file, WorkPanel panel, Runnable makeMistake) {
@@ -72,6 +74,13 @@ class MessageSnapshots {
 
     private void paintAll() throws Exception {
         f = new SalesFixture();
+        int category = f.books.categories().get(0).id();
+        f.books.add(new bookshop.model.BookInput("9782222", LONG_TITLE, "Siti Example", category, 2001,
+                new java.math.BigDecimal("5.00"), 3));
+        f.books.add(new bookshop.model.BookInput("9781111", "A removed book with a long title of its own, "
+                + "longer than any heading should have to show", "Siti Example", category, 2001,
+                new java.math.BigDecimal("5.00"), 3));
+        f.books.deactivate(Integer.parseInt(f.query("SELECT id FROM book WHERE isbn = '9781111'")));
         FakePrompts prompts = new FakePrompts();
         sales = f.panel(prompts);
         customers = Swing.onEdt(() -> new CustomersPanel(f.customers));
@@ -106,9 +115,29 @@ class MessageSnapshots {
         }
         longest.makeMistake().run();
         paint(longest.panel(), longest.file().replace(".png", "-800.png"), 800);
+        editLongTitle();
         for (WorkPanel p : List.of(sales, customers, books, reports)) {
             Swing.settle(p);
         }
+    }
+
+    /** Books editing a very long title at 800 px, first without and then with the longest message. */
+    private void editLongTitle() throws IOException {
+        Swing.click(books, "new");
+        int row = Swing.onEdt(() -> {
+            JTable table = Swing.find(books, "table", JTable.class);
+            for (int i = 0; i < table.getRowCount(); i++) {
+                if (LONG_TITLE.equals(table.getValueAt(i, 1))) {
+                    return i;
+                }
+            }
+            throw new IllegalStateException("no long title row");
+        });
+        Swing.selectRow(books, row);
+        paint(books, "p7-books-long-title-800.png", 800);
+        Swing.type(books, "isbn", "9781111");
+        Swing.click(books, "save");
+        paint(books, "p7-books-long-title-message-800.png", 800);
     }
 
     private static String spotText(WorkPanel panel) {

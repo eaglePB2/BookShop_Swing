@@ -109,19 +109,23 @@ final class NewSaleLines {
         return !priceChanged ? shortage : shortage.isEmpty() ? PRICE_CHANGED : shortage + "; " + PRICE_CHANGED;
     }
 
+    /** Why a typed quantity was not taken; {@code changedElsewhere} is true when the typing is not at fault. */
+    record Refusal(String text, boolean changedElsewhere) {
+    }
+
     /** Sets the quantity of the line of this book from typed text. Returns why not (the old value stays), or null. */
-    String setQuantity(int bookId, String typed) {
+    Refusal setQuantity(int bookId, String typed) {
         Line old = lines.stream().filter(l -> l.bookId() == bookId).findFirst().orElse(null);
         if (old == null) {
-            return "That book is no longer on the sale.";
+            return new Refusal("That book is no longer on the sale.", true);
         }
         String text = typed.strip();
         if (old.stock() < 1) {
-            return "\"" + old.title() + "\": no stock left. Remove the line instead.";
+            return new Refusal("\"" + old.title() + "\": no stock left. Remove the line instead.", true);
         }
         if (!text.matches("\\d{1,9}") || Integer.parseInt(text) < 1 || Integer.parseInt(text) > old.stock()) {
-            return "\"" + old.title() + "\": the quantity must be a whole number from 1 to " + old.stock()
-                    + " (" + old.stock() + " in stock).";
+            return new Refusal("\"" + old.title() + "\": the quantity must be a whole number from 1 to " + old.stock()
+                    + " (" + old.stock() + " in stock).", false);
         }
         int quantity = Integer.parseInt(text);
         List<Line> next = new ArrayList<>(lines);

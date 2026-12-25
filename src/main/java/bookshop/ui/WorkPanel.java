@@ -109,8 +109,8 @@ abstract class WorkPanel extends JPanel implements Reloadable {
     }
 
     /** Makes the place for the message, in the layout where the panel wants it. The first one made is the default. */
-    final JTextArea messageSpot(String name, int left) {
-        JTextArea spot = FieldMessage.spot(name, left);
+    final JTextArea messageSpot(String name, int left, int lines) {
+        JTextArea spot = FieldMessage.spot(name, left, lines);
         if (firstSpot == null) {
             firstSpot = spot;
         }
@@ -125,6 +125,11 @@ abstract class WorkPanel extends JPanel implements Reloadable {
     /** The user has moved on (a try got past the check, the form was left): the message goes. */
     final void clearMessage() {
         message.clear();
+    }
+
+    /** Like {@link #clearMessage}, but only when the message is the one in this spot. */
+    final void clearMessageIn(JTextArea spot) {
+        message.clearIn(spot);
     }
 
     /** Runs a load's changes to boxes, which are not the user's and must not remove a message. */

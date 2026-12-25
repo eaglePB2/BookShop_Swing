@@ -34,8 +34,27 @@ class NewSaleLinesTest {
         NewSaleLines lines = new NewSaleLines(() -> true);
         lines.add(book("10.50", 5), 2);
         for (String bad : List.of("", " ", "x", "0", "-1", "1.5", "6", "1234567890")) {
-            assertTrue(lines.setQuantity(1, bad).contains("1 to 5"), bad);
+            assertTrue(lines.setQuantity(1, bad).text().contains("1 to 5"), bad);
         }
+        assertEquals(2, lines.model.getValueAt(0, 2));
+        for (String bad : List.of("x", "0", "6")) {
+            assertFalse(lines.setQuantity(1, bad).changedElsewhere(), bad + " is a typing mistake");
+        }
+    }
+
+    @Test
+    void aVanishedLineAndALineWithNoStockAreChangesMadeElsewhere() {
+        NewSaleLines lines = new NewSaleLines(() -> true);
+        lines.add(book("10.50", 5), 2);
+
+        NewSaleLines.Refusal gone = lines.setQuantity(99, "1");
+        assertTrue(gone.changedElsewhere());
+        assertTrue(gone.text().contains("no longer on the sale"));
+
+        lines.refresh(List.of(book("10.50", 0)));
+        NewSaleLines.Refusal none = lines.setQuantity(1, "1");
+        assertTrue(none.changedElsewhere());
+        assertTrue(none.text().contains("no stock left"));
         assertEquals(2, lines.model.getValueAt(0, 2));
     }
 }

@@ -376,7 +376,7 @@ class SalesPanelTest {
             assertTrue(table.editCellAt(row, 2));
             ((JTextField) table.getEditorComponent()).setText(typed);
             boolean ok = table.getCellEditor().stopCellEditing();
-            if (!ok) {
+            if (!ok && table.getCellEditor() != null) {
                 table.getCellEditor().cancelCellEditing();
             }
             return ok;
@@ -438,6 +438,23 @@ class SalesPanelTest {
         }
         assertTrue(page.marked("lines"));
         assertTrue(prompts.problems.isEmpty());
+        assertEquals(3, Swing.cell(panel, "lines", 0, 2));
+        assertFalse(editing());
+    }
+
+    @Test
+    void aLineWithNoStockLeftIsAPopUpThatClosesTheEditorAndKeepsTheValue() throws SQLException {
+        add(A, "3");
+        TestDatabase.execute(fixture.database, "UPDATE book SET stock = 0 WHERE isbn = '" + A + "'");
+        Swing.click(panel, "find");
+        int before = prompts.problems.size();
+
+        assertFalse(editQuantity(0, "1"));
+
+        assertEquals(before + 1, prompts.problems.size());
+        assertTrue(prompts.problems.get(before).contains("no stock left"), prompts.problems.get(before));
+        assertTrue(page.log.isEmpty(), "not a typing mistake: nothing on the page");
+        assertEquals(0, page.markedCount());
         assertEquals(3, Swing.cell(panel, "lines", 0, 2));
         assertFalse(editing());
     }

@@ -71,7 +71,7 @@ final class PhoneField extends JPanel {
             } else if (text.length() == 1) {
                 return; // a typed letter or symbol: nothing happens, not even to a selection
             } else if (text.chars().anyMatch(Character::isLetter)) {
-                refuse("Phone: only digits are allowed, but \"" + text.strip() + "\" has letters in it. "
+                refuse("Phone: only digits are allowed, but \"" + Ui.excerpt(text, 20) + "\" has letters in it. "
                         + "The phone box was not changed.");
             } else if (text.strip().startsWith("+")) {
                 pasteFull(bypass, text);
@@ -87,7 +87,9 @@ final class PhoneField extends JPanel {
                 country.setSelectedItem(split.country());
                 bypass.replace(0, bypass.getDocument().getLength(), split.number(), null);
             } catch (ValidationException e) {
-                refuse(e.getMessage() + " The phone box was not changed.");
+                // the model quotes the whole paste; the page quotes only its start
+                refuse("Phone: the country code in \"" + Ui.excerpt(text, 20)
+                        + "\" is not in the list. The phone box was not changed.");
             }
         }
     }

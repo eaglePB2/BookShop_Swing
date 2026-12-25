@@ -18,6 +18,12 @@ final class Ui {
         return component;
     }
 
+    /** The text cut to {@code max} characters with an ellipsis, so a quoted user text cannot outgrow a message. */
+    static String excerpt(String text, int max) {
+        String stripped = text.strip();
+        return stripped.length() <= max ? stripped : stripped.substring(0, max) + "\u2026";
+    }
+
     static JButton button(String text, String name, char mnemonic) {
         JButton button = named(new JButton(text), name);
         button.setMnemonic(mnemonic);

@@ -35,8 +35,9 @@ abstract class CatalogPanel<T> extends WorkPanel {
     private final JButton save = button("Save", "save", 'S');
     private final JButton remove = button("Remove", "remove", 'R');
     /**
-     * The heading takes its full width while no message shows; with one it takes at most half of the row, so the
-     * message beside it keeps room. A cut text is whole in the tooltip.
+     * The heading takes its full width while no message shows; with one it gives up what the message needs
+     * (half its one-line width plus room for word breaks), but keeps at least a quarter of the row. A cut text is
+     * whole in the tooltip.
      */
     private final JLabel mode = named(new JLabel() {
         @Override
@@ -49,7 +50,11 @@ abstract class CatalogPanel<T> extends WorkPanel {
         public Dimension getPreferredSize() {
             Dimension size = super.getPreferredSize();
             int row = getParent() == null ? 0 : getParent().getWidth();
-            return row == 0 || !messageShowing() ? size : new Dimension(Math.min(size.width, row / 2), size.height);
+            if (row == 0 || !messageShowing()) {
+                return size;
+            }
+            int need = headingSpot.getFontMetrics(headingSpot.getFont()).stringWidth(headingSpot.getText()) / 2 + 110;
+            return new Dimension(Math.min(size.width, Math.max(row / 4, row - need)), size.height);
         }
     }, "mode");
     private JTextArea headingSpot;
@@ -84,7 +89,7 @@ abstract class CatalogPanel<T> extends WorkPanel {
         mode.setVerticalAlignment(JLabel.TOP);
         JPanel heading = new JPanel(new BorderLayout());
         heading.add(mode, BorderLayout.WEST);
-        headingSpot = messageSpot("message", 12);
+        headingSpot = messageSpot("message", 12, 2);
         heading.add(headingSpot, BorderLayout.CENTER);
         south.add(heading, BorderLayout.NORTH);
         south.add(buttonRow(), BorderLayout.SOUTH);
@@ -288,7 +293,6 @@ abstract class CatalogPanel<T> extends WorkPanel {
         find.addActionListener(e -> reload());
         search.addActionListener(e -> reload());
         clear.addActionListener(e -> {
-            clearMessage();
             search.setText("");
             reload();
         });

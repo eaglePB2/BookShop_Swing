@@ -160,7 +160,8 @@ final class BooksPanel extends CatalogPanel<Book> {
 
     private void removedIsbn(BookStore.RemovedIsbnException removed, BookInput input, boolean adding) {
         if (!adding) {
-            reject("isbn", "ISBN " + input.isbn() + " belongs to a removed book (" + removed.title()
+            reject("isbn", "ISBN " + Ui.excerpt(input.isbn(), 20) + " belongs to a removed book ("
+                    + Ui.excerpt(removed.title(), 40)
                     + "). Use another ISBN, or add a new book with it to restore that one.");
         } else if (prompts.confirm(this, "A removed book has this ISBN (" + removed.title()
                 + "). Restore it with the values in the form?")) {

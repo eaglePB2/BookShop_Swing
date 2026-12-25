@@ -37,13 +37,13 @@ final class FieldMessage {
     private final List<Runnable> unwatch = new ArrayList<>();
     private int quiet;
 
-    /** A message place that always asks for the room of two wrapped lines, so nothing moves when text appears. */
-    static JTextArea spot(String name, int left) {
+    /** A message place that always asks for the room of {@code lines} wrapped lines, so nothing moves when text appears. */
+    static JTextArea spot(String name, int left, int lines) {
         JTextArea spot = new JTextArea() {
             @Override
             public Dimension getPreferredSize() {
-                int lines = 2 * getFontMetrics(getFont()).getHeight();
-                return new Dimension(0, lines + getInsets().top + getInsets().bottom);
+                int room = lines * getFontMetrics(getFont()).getHeight();
+                return new Dimension(0, room + getInsets().top + getInsets().bottom);
             }
 
             @Override
@@ -99,6 +99,13 @@ final class FieldMessage {
         if (spot != null) {
             spot.setText("");
             spot = null;
+        }
+    }
+
+    /** Clears the message only if it is written in this spot: an action about one part leaves the others' alone. */
+    void clearIn(JTextArea where) {
+        if (spot == where) {
+            clear();
         }
     }
 

@@ -84,8 +84,8 @@ class SalesPanel extends WorkPanel {
             b -> b.isbn() + " - " + b.title() + " (RM " + b.price().toPlainString() + ", stock " + b.stock() + ")");
     private final JTextField quantity = named(new JTextField("1", 5), "quantity");
     private final JLabel total = named(new JLabel(), "total");
-    private final JTextArea searchMessage = messageSpot("searchMessage", 6);
-    private final JTextArea saleMessage = messageSpot("saleMessage", 6);
+    private final JTextArea searchMessage = messageSpot("searchMessage", 6, 1);
+    private final JTextArea saleMessage = messageSpot("saleMessage", 6, 2);
 
     private List<SaleRow> items = List.of();
     private boolean filling;
@@ -187,7 +187,7 @@ class SalesPanel extends WorkPanel {
         find.addActionListener(e -> ask());
         search.addActionListener(e -> ask());
         clear.addActionListener(e -> {
-            clearMessage();
+            clearMessageIn(searchMessage);
             search.setText("");
             reload();
         });
@@ -214,7 +214,7 @@ class SalesPanel extends WorkPanel {
 
     /** Find or Enter: reload, and explain the search text if it is not valid. */
     private void ask() {
-        clearMessage();
+        clearMessageIn(searchMessage);
         searchAsked = true;
         reload();
     }
@@ -455,11 +455,21 @@ class SalesPanel extends WorkPanel {
             return super.getTableCellEditorComponent(table, value, selected, row, column);
         }
 
+        /** A typing mistake goes on the page; a line that changed under the editor is a pop-up and closes it. */
+        private void refuse(NewSaleLines.Refusal refusal) {
+            if (refusal.changedElsewhere()) {
+                prompts.invalid(SalesPanel.this, refusal.text());
+                cancelCellEditing();
+            } else {
+                reject("lines", refusal.text());
+            }
+        }
+
         @Override
         public boolean stopCellEditing() {
-            String problem = lines.setQuantity(bookId, ((JTextField) getComponent()).getText());
-            if (problem != null) {
-                reject("lines", problem);
+            NewSaleLines.Refusal refusal = lines.setQuantity(bookId, ((JTextField) getComponent()).getText());
+            if (refusal != null) {
+                refuse(refusal);
                 return false;
             }
             clearMessage();

@@ -185,20 +185,95 @@ class PageMessageTest {
     @Test
     void aLongHeadingKeepsItsWholeWidthUntilAMessageShowsAndThenGivesWayWithATooltip() {
         String longText = "Editing book 9781111111111 - A very long title that goes on and on for quite a while";
+        String longer = longText + ", and on, and on, and on, until it is nearly a row";
         for (WorkPanel p : List.of(books, customers)) {
             layout(p, 800);
             JLabel mode = Swing.onEdt(() -> Swing.find(p, "mode", JLabel.class));
-            Swing.onEdt(() -> mode.setText(longText));
-            layout(p, 800);
-            int whole = Swing.onEdt(() -> mode.getPreferredSize().width);
-            assertEquals(whole, Swing.onEdt(() -> mode.getWidth()), "no message: the heading is not cut");
-            assertEquals(longText, Swing.onEdt(() -> mode.getToolTipText()));
-            mistake(p);
-            layout(p, 800);
-            int cut = Swing.onEdt(() -> mode.getWidth());
-            assertTrue(cut <= Swing.onEdt(() -> mode.getParent().getWidth()) / 2, "cut to half: " + cut);
-            assertEquals(longText, Swing.onEdt(() -> mode.getToolTipText()));
-            assertShowsWhole(p, "message", "message beside a long heading");
+            for (String heading : List.of(longText, longer)) {
+                Swing.onEdt(() -> mode.setText(heading));
+                layout(p, 800);
+                int whole = Swing.onEdt(() -> mode.getFontMetrics(mode.getFont()).stringWidth(heading));
+                assertTrue(Swing.onEdt(() -> mode.getWidth()) >= whole, "no message: the heading is not cut");
+                assertEquals(heading, Swing.onEdt(() -> mode.getToolTipText()));
+                mistake(p);
+                layout(p, 800);
+                int cut = Swing.onEdt(() -> mode.getWidth());
+                int row = Swing.onEdt(() -> mode.getParent().getWidth());
+                assertTrue(cut + spot(p, "message").getWidth() <= row, "the message keeps its room");
+                assertTrue(cut >= row / 4, "the heading keeps a quarter of the row: " + cut);
+                assertTrue(cut < whole || heading == longText, "the longer heading gives way: " + cut);
+                assertEquals(heading, Swing.onEdt(() -> mode.getToolTipText()));
+                assertShowsWhole(p, "message", "message beside a long heading");
+                Swing.onEdt(p::clearMessage);
+                layout(p, 800);
+                assertTrue(Swing.onEdt(() -> mode.getWidth()) >= whole, "message gone: the whole width is back");
+            }
+        }
+    }
+
+    private int viewRowOf(WorkPanel p, int column, String text) {
+        return Swing.onEdt(() -> {
+            JTable table = Swing.find(p, "table", JTable.class);
+            for (int i = 0; i < table.getRowCount(); i++) {
+                if (text.equals(table.getValueAt(i, column))) {
+                    return i;
+                }
+            }
+            throw new IllegalStateException("no row " + text);
+        });
+    }
+
+    private void assertBesideHeading(WorkPanel p, String what) {
+        layout(p, 800);
+        assertShowsWhole(p, "message", what);
+        JLabel mode = Swing.find(p, "mode", JLabel.class);
+        assertTrue(Swing.onEdt(() -> mode.getWidth() + spot(p, "message").getWidth() <= mode.getParent().getWidth()), what);
+    }
+
+    @Test
+    void theLongestBooksMessagesShowWholeBesideALongHeadingAt800() throws Exception {
+        int category = f.books.categories().get(0).id();
+        String title = "The Remarkably Long and Winding Title of a Very Thorough Book About Everything and More";
+        f.books.add(new BookInput("9781111", title + " (the removed one, with an even longer title than that)",
+                "Siti Example", category, 2001, new BigDecimal("5.00"), 3));
+        f.books.deactivate(Integer.parseInt(f.query("SELECT id FROM book WHERE isbn = '9781111'")));
+        f.books.add(new BookInput("9782222", title, "Siti Example", category, 2001, new BigDecimal("5.00"), 3));
+        reload(books);
+        layout(books, 800);
+        String[][] cases = {{"isbn", "9781111"}, {"isbn", A}, {"isbn", "abc"}, {"title", ""}, {"year", "abc"},
+            {"price", "x"}, {"price", "1e1"}, {"price", "123456789"}, {"price", "1.234"}, {"stock", "abc"},
+            {"stock", "-3"}};
+        for (String[] c : cases) {
+            Swing.click(books, "new");
+            Swing.selectRow(books, viewRowOf(books, 1, title));
+            Swing.type(books, c[0], c[1]);
+            Swing.click(books, "save");
+            assertBesideHeading(books, c[0] + "=" + c[1] + ": " + bookPage.current());
+        }
+    }
+
+    @Test
+    void theLongestCustomersMessagesShowWholeBesideALongHeadingAt800() throws Exception {
+        String name = "Aiman bin Abdullah al-Rashid Test-Customer with a Very Long Family Name Indeed";
+        f.customers.add(new bookshop.model.CustomerInput(name, "+60 1234569", ""));
+        reload(customers);
+        layout(customers, 800);
+        String longPaste = "01a2 call me after five, ask for the manager, ".repeat(8);
+        String longCode = "+99 " + "123456789".repeat(30);
+        Runnable[] makes = {
+            () -> Swing.type(customers, "name", ""),
+            () -> Swing.type(customers, "phone", "12"),
+            () -> enterPhone(longPaste),
+            () -> enterPhone(longCode),
+            () -> enterPhone("+99 123456789")};
+        for (Runnable make : makes) {
+            Swing.click(customers, "new");
+            Swing.selectRow(customers, viewRowOf(customers, 1, name));
+            make.run();
+            if (customerPage.current().isEmpty()) {
+                Swing.click(customers, "save");
+            }
+            assertBesideHeading(customers, customerPage.current());
         }
     }
 
@@ -220,12 +295,12 @@ class PageMessageTest {
     }
 
     @Test
-    void theRoomForTwoLinesIsAlwaysThereAndTheSpotsSitNearTheirBoxes() {
+    void theRoomForOneOrTwoLinesIsAlwaysThereAndTheSpotsSitNearTheirBoxes() {
         for (WorkPanel p : all()) {
             layout(p, 984);
             for (JTextArea area : Swing.onEdt(() -> spots(p))) {
                 int line = Swing.onEdt(() -> area.getFontMetrics(area.getFont()).getHeight());
-                assertTrue(area.getHeight() >= 2 * line, area.getName() + " is " + area.getHeight());
+                assertEquals(budget(area) * line, area.getHeight(), area.getName());
             }
         }
         for (WorkPanel p : all()) {
@@ -344,8 +419,6 @@ class PageMessageTest {
 
         Swing.click(books, "new");
         Swing.click(books, "save");
-        Swing.click(books, "clear");
-        assertEquals("", bookPage.current());
 
         Swing.click(customers, "save");
         Swing.click(customers, "new");
@@ -356,9 +429,125 @@ class PageMessageTest {
         Swing.click(sales, "reset");
         assertEquals("", salesPage.current());
         assertEquals(0, salesPage.markedCount());
-        addLine(A, "0");
+    }
+
+    @Test
+    void aSearchActionNeverClearsAMessageAboutABooksOrCustomersForm() {
+        // Find, Enter in the search box and Clear only touch the search, not the form.
+        for (WorkPanel p : List.of(books, customers)) {
+            Swing.click(p, "save");
+            String message = pageOf(p).current();
+            assertFalse(message.isEmpty());
+            Swing.click(p, "find");
+            Swing.search(p, "x");
+            Swing.click(p, "clear");
+            assertEquals(message, pageOf(p).current(), p.getClass().getSimpleName());
+            assertTrue(pageOf(p).marked(boxOf(p)), p.getClass().getSimpleName());
+        }
+    }
+
+    @Test
+    void aSearchActionNeverClearsAMessageAboutTheNewSaleBox() {
+        Swing.click(sales, "saveSale");
+        String sale = salesPage.current();
+        assertTrue(salesPage.marked("customerFilter"));
+        Swing.click(sales, "find");
+        Swing.search(sales, "x");
         Swing.click(sales, "clear");
+        assertEquals(sale, salesPage.current());
+        assertTrue(salesPage.marked("customerFilter"));
+    }
+
+    @Test
+    void aSearchActionClearsAMessageAboutTheSearchWhenItGetsPastTheCheck() {
+        Swing.onEdt(() -> Swing.find(sales, "byDate", AbstractButton.class).setSelected(true));
+        Swing.search(sales, "yesterday");
+        assertTrue(salesPage.marked("search"));
+        Swing.search(sales, "yesterday");
+        assertEquals(2, salesPage.log.size(), "the same mistake again replaces the message");
+        assertTrue(salesPage.marked("search"));
+        // the same text is a good name search: the box is not touched, but the try gets past the check
+        Swing.onEdt(() -> Swing.find(sales, "byName", AbstractButton.class).setSelected(true));
+        Swing.click(sales, "find");
         assertEquals("", salesPage.current());
+        assertEquals(0, salesPage.markedCount());
+    }
+
+    @Test
+    void reportsRecheckBothDatesAndLimitOnEveryShowAndQuickButton() {
+        Swing.type(reports, "from", "x");
+        Swing.click(reports, "find");
+        Swing.click(reports, "find");
+        assertEquals(2, reportPage.log.size(), "Show again without changes: replaced, not removed");
+        assertTrue(reportPage.marked("from"));
+
+        Swing.type(reports, "limit", "-1");
+        Swing.onEdt(() -> reports.today = () -> java.time.LocalDate.of(2026, 5, 17));
+        Swing.click(reports, "today");
+        assertTrue(reportPage.marked("limit"), "the limit is still wrong");
+        assertEquals(1, reportPage.markedCount());
+        assertTrue(reportPage.current().contains("limit"), reportPage.current());
+        assertEquals("17/05/2026", Swing.text(reports, "from"));
+
+        // Export sales checks the dates only: it must not remove a message about the limit.
+        reports.files = (parent, name) -> java.util.Optional.empty();
+        Swing.click(reports, "exportSales");
+        assertTrue(reportPage.marked("limit"));
+        Swing.type(reports, "to", "tomorrow");
+        Swing.click(reports, "exportSales");
+        assertTrue(reportPage.marked("to"));
+        assertEquals(1, reportPage.markedCount());
+    }
+
+    @Test
+    void aLimitMistakeTakesTheLineOfTheNoBooksNoteAndTheNoteComesBack() {
+        Swing.type(reports, "limit", "2");
+        Swing.click(reports, "find");
+        JLabel note = Swing.find(reports, "empty", JLabel.class);
+        assertEquals("No books at or below 2.", Swing.onEdt(note::getText));
+        assertTrue(Swing.onEdt(note::isShowing) || Swing.onEdt(note::isVisible));
+        layout(reports, 984);
+        Rectangle table = tableBounds(reports, "table");
+        int noteY = boundsOf(note).y;
+
+        Swing.type(reports, "limit", "-1");
+        Swing.click(reports, "find");
+        assertFalse(Swing.onEdt(note::isVisible), "the note gives way to the mistake");
+        assertEquals("No books at or below 2.", Swing.onEdt(note::getText), "its text is kept");
+        assertEquals(noteY, boundsOf(spot(reports, "limitMessage")).y, "same line");
+        assertEquals(table, tableBounds(reports, "table"));
+
+        Swing.type(reports, "limit", "2");
+        assertTrue(Swing.onEdt(note::isVisible), "the note is back");
+        assertEquals(noteY, boundsOf(note).y);
+        assertEquals(table, tableBounds(reports, "table"));
+    }
+
+    @Test
+    void everyMessageOfAOneLineSpotFitsOnOneLineAt800() {
+        layout(sales, 800);
+        String[][] searches = {{"byDate", "yesterday"}, {"byDate", "1/12/26"}, {"byDate", "001/12/2026"},
+            {"byDate", "31/2/2026"}, {"byCustomer", "abc"}, {"byCustomer", "1.5"}, {"byCustomer", "-1"},
+            {"byCustomer", "99999999999999999999"}};
+        for (String[] s : searches) {
+            Swing.onEdt(() -> Swing.find(sales, s[0], AbstractButton.class).setSelected(true));
+            Swing.search(sales, s[1]);
+            assertShowsWhole(sales, "searchMessage", s[0] + " " + s[1]);
+        }
+        layout(reports, 800);
+        String today = "25/12/2026";
+        String[][] bad = {{"from", "x", "dateMessage"}, {"from", "31/02/2026", "dateMessage"},
+            {"from", "1/12/26", "dateMessage"}, {"to", "tomorrow", "dateMessage"}, {"to", "001/12/2026", "dateMessage"},
+            {"from", "02/01/2099", "dateMessage"}, {"limit", "-1", "limitMessage"}, {"limit", "abc", "limitMessage"},
+            {"limit", "1.5", "limitMessage"}, {"limit", "", "limitMessage"}, {"limit", "99999999999", "limitMessage"}};
+        for (String[] b : bad) {
+            Swing.type(reports, "from", "01/12/2026");
+            Swing.type(reports, "to", today);
+            Swing.type(reports, "limit", "5");
+            Swing.type(reports, b[0], b[1]);
+            Swing.click(reports, "find");
+            assertShowsWhole(reports, b[2], b[0] + " " + b[1]);
+        }
     }
 
     @Test
@@ -456,13 +645,18 @@ class PageMessageTest {
 
     // ---- 6: readable at 800 px, and the border does not change anything
 
+    /** The lines a spot reserves: one under the Sales search and the Reports dates and limit, else two. */
+    private static int budget(JTextArea area) {
+        return List.of("searchMessage", "dateMessage", "limitMessage").contains(area.getName()) ? 1 : 2;
+    }
+
     private static boolean wholeTextShows(JTextArea area) {
         return Swing.onEdt(() -> {
             try {
                 java.awt.geom.Rectangle2D end = area.modelToView2D(area.getText().length());
                 int line = area.getFontMetrics(area.getFont()).getHeight();
                 return end.getMaxY() <= area.getHeight() - area.getInsets().bottom + 1
-                        && end.getY() < 2 * line && area.getX() + area.getWidth() <= 800;
+                        && end.getY() < budget(area) * line && area.getX() + area.getWidth() <= 800;
             } catch (javax.swing.text.BadLocationException e) {
                 throw new IllegalStateException(e);
             }
