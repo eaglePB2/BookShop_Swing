@@ -3,6 +3,8 @@ name: bookshop
 services:
   db:
     image: postgres:18-alpine
+    # Comes back when Docker starts, unless it was stopped on purpose.
+    restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-bookshop}
       POSTGRES_USER: ${POSTGRES_USER:-bookshop}
