@@ -26,5 +26,6 @@ The contract for the rebuild is `docs/SPEC.md`; read it before changing anything
 | `P5` | `LAYOUT` | Matching tables and shared panel code |
 | `P6` | `DATES` | Quick date buttons and short dates |
 | `P7` | `MESSAGES` | Typing mistakes shown on the page |
+| `P8` | `TABLES` | Table text lined up with its headers |
 
 The 4-parameter limit does not apply to data records, or to methods whose signature Java or Swing fixes (the PO accepted both).

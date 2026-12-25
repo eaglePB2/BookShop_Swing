@@ -35,7 +35,7 @@ final class CustomersPanel extends CatalogPanel<Customer> {
     private final JTextArea notes = new JTextArea(3, 40);
 
     CustomersPanel(CustomerStore store) {
-        super("Search name, phone or ID:", new RowsModel(HEADERS, TYPES), 50, 200, 120, 400);
+        super("Search name, phone or ID:", new RowsModel(HEADERS, TYPES, 0), 50, 200, 120, 400);
         this.store = store;
         name.setName("name");
         notes.setName("notes");

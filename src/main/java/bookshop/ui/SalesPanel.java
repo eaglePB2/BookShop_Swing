@@ -40,6 +40,7 @@ import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
+import javax.swing.border.Border;
 import javax.swing.table.DefaultTableCellRenderer;
 
 /** The Sales tab: find and void sales, and type a new sale that survives tab switches until saved or reset. */
@@ -74,7 +75,7 @@ class SalesPanel extends WorkPanel {
     private final JButton removeLine = button("Remove line", "removeLine", 'R');
     private final JButton saveSale = button("Save sale", "saveSale", 'S');
     private final JButton reset = button("Reset", "reset", 'e');
-    private final RowsModel model = new RowsModel(HEADERS, TYPES);
+    private final RowsModel model = new RowsModel(HEADERS, TYPES, 0, 1);
     private final JTable table = new JTable(model);
     private final NewSaleLines lines = new NewSaleLines(this::idle);
     private final JTable linesTable = new JTable(lines.model);
@@ -443,15 +444,18 @@ class SalesPanel extends WorkPanel {
     /** The Qty cell editor. It remembers the book, not the row, and checks the number against the line's stock. */
     private final class QtyEditor extends DefaultCellEditor {
         private int bookId;
+        private final Border plain;
 
         QtyEditor() {
             super(named(new JTextField(), "qtyEditor"));
             ((JTextField) getComponent()).setHorizontalAlignment(JTextField.RIGHT);
+            plain = ((JTextField) getComponent()).getBorder();
         }
 
         @Override
         public Component getTableCellEditorComponent(JTable table, Object value, boolean selected, int row, int column) {
             bookId = lines.bookIdAt(row);
+            ColumnAlignment.alignEditor((JTextField) getComponent(), plain, table, column);
             return super.getTableCellEditorComponent(table, value, selected, row, column);
         }
 

@@ -35,7 +35,7 @@ final class BooksPanel extends CatalogPanel<Book> {
     private volatile List<Category> categories = List.of();
 
     BooksPanel(BookStore store) {
-        super("Search ISBN, title or author:", new RowsModel(HEADERS, TYPES),
+        super("Search ISBN, title or author:", new RowsModel(HEADERS, TYPES, 4),
                 115, 340, 150, 190, 45, 85, 50);
         this.store = store;
         category.setName("category");

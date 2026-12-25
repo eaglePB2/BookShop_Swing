@@ -49,7 +49,7 @@ final class Ui {
         return row(FlowLayout.LEFT, parts);
     }
 
-    /** Name, filled viewport, row height and column widths: what every table here starts with. */
+    /** Name, filled viewport, row height, column widths and alignment: what every table here starts with. */
     static void table(JTable table, String name, int... widths) {
         table.setName(name);
         table.setFillsViewportHeight(true);
@@ -57,5 +57,6 @@ final class Ui {
         for (int i = 0; i < widths.length; i++) {
             table.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
         }
+        ColumnAlignment.install(table);
     }
 }
